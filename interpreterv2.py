@@ -110,7 +110,7 @@ class Interpreter(InterpreterBase):
         if condition_answer:
             for statement in statement_node.dict["statements"]:
                 return_value = self.run_statement(statement)
-                if return_value != None:
+                if return_value != None and statement.elem_type != "fcall":
                     return return_value
 
         else:
@@ -119,7 +119,7 @@ class Interpreter(InterpreterBase):
 
             for statement in statement_node.dict["else_statements"]:
                 return_value = self.run_statement(statement)
-                if return_value != None:
+                if return_value != None and statement.elem_type != "fcall":
                     return return_value
 
         return None
@@ -131,7 +131,7 @@ class Interpreter(InterpreterBase):
         while condition_answer:
             for statement in statement_node.dict["statements"]:
                 return_value = self.run_statement(statement)
-                if return_value != None:
+                if return_value != None and statement.elem_type != "fcall":
                     return return_value
 
             condition_answer = self.evaluate_expression(statement_node.dict["condition"])
@@ -140,6 +140,10 @@ class Interpreter(InterpreterBase):
 
 
     def run_statement_return(self, statement_node):
+
+        if statement_node.dict["expression"] == None:
+            return NIL
+
         return_value = self.evaluate_expression(statement_node.dict["expression"])
         return return_value
 
@@ -298,15 +302,18 @@ class Interpreter(InterpreterBase):
 
         self.variable_map.append(new_variable_map)
 
+
+
         for statement_node in function_node_2.dict["statements"]:
+            # print(self.variable_map[-1])
 
             return_value = self.run_statement(statement_node)
-            if (return_value != None):
+            if (return_value != None and statement_node.elem_type != "fcall"):
                 return return_value
             
         self.variable_map.pop()
         
-        return None
+        return NIL
     
 
     def custom_function_print(self, print_node):
@@ -327,7 +334,7 @@ class Interpreter(InterpreterBase):
         
         super().output(print_string)
 
-        return None
+        return NIL
 
     
     def custom_function_inputi(self, inputi_node):
@@ -363,12 +370,13 @@ class Interpreter(InterpreterBase):
 if __name__ == "__main__":
     program = """
 def main() {
-  print(fact(5));
-}
-
-def fact(n) {
-  if (n <= 1) { return 1; }
-  return n * fact(n-1);
+  var c;
+  c = 10;
+  if (c == 10) {
+    c = "hi";  /* reassign c from outer block */
+    print(c);
+  }
+  print(c);
 }
             """
     interpreter = Interpreter()
