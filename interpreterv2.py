@@ -14,33 +14,26 @@ class Interpreter(InterpreterBase):
         # starts on root node, which is program node
         self.ast = parse_program(program, False)
 
-        # python dictionary, where key = variable name and value = variable value
-        self.variable_map = {}
+        # python stack for scoping. will be a list of dictionaries, where key = variable name and value = variable value
+        self.variable_map = []
 
         # get main function
-        main_node = self.get_function_node("main")
-        
+        main_node = self.get_function_node("main", 0)
 
         # run main function
-        self.run_function(main_node)
+        #self.run_function(main_node)
+        self.call_function_and_return(main_node)
 
     # given a program node, go through its list of functions to get a function with a certain name
-    def get_function_node(self, function_name):
+    def get_function_node(self, function_name, arg_count):
 
         for node in self.ast.dict["functions"]:
-            if node.get("name") == function_name:
+            if node.get("name") == function_name and len(node.dict["args"]) == arg_count:
                 return node
             
-        # if you made it here, there is no main() function
+        # if you made it here, there is no function with that name
         super().error(ErrorType.NAME_ERROR, f"Function '{function_name}' was not found")
-    
-    # run a function by running each of its statements one by one in first-to-last order
-    def run_function(self, function_node):
-
-        for statement_node in function_node.dict["statements"]:
-            self.run_statement(statement_node)
             
-
 
     # run a statement by checking if it's a variable definition, assignment, or function call, and calling its respective function
     def run_statement(self, statement_node):
@@ -49,27 +42,29 @@ class Interpreter(InterpreterBase):
 
         # vardef case
         if elem_type == "vardef":
-            self.run_statement_vardef(statement_node)
+            return self.run_statement_vardef(statement_node)
 
         # assignment case
         elif elem_type == "=":
-            self.run_statement_assignment(statement_node)
+            return self.run_statement_assignment(statement_node)
 
         # function call case
         elif elem_type == "fcall":
-            self.run_statement_fcall(statement_node)
+            return self.run_statement_fcall(statement_node)
 
         # if statement case
         elif elem_type == "if":
-            self.run_statement_if(statement_node)
+            return self.run_statement_if(statement_node)
 
         # while statement case
         elif elem_type == "while":
-            self.run_statement_while(statement_node)
+            return self.run_statement_while(statement_node)
 
         # while statement case
         elif elem_type == "return":
             return self.run_statement_return(statement_node)
+        
+        return None
 
 
     # if it's a variable definition statement, add it to the variable map
@@ -78,11 +73,13 @@ class Interpreter(InterpreterBase):
         var_name = statement_node.dict["name"]
 
         # if the variable name already exists, return error
-        if var_name in self.variable_map.keys():
+        if var_name in self.variable_map[-1].keys():
             super().error(ErrorType.NAME_ERROR, f"Variable {var_name} defined more than once")
 
         # add new variable to the variable map, with initial value of None
-        self.variable_map[var_name] = None
+        self.variable_map[-1][var_name] = None
+
+        return None
 
 
     # if it's an assignment statement, update variable map with new value
@@ -91,14 +88,16 @@ class Interpreter(InterpreterBase):
         var_name = statement_node.dict["var"]
 
         # if the variable name is not defined yet, it's an error
-        if var_name not in self.variable_map.keys():
+        if var_name not in self.variable_map[-1].keys():
             super().error(ErrorType.NAME_ERROR, f"Variable {var_name} not defined")
 
         # compute new value
         new_value = self.evaluate_expression(statement_node.dict["expression"])
 
         # assign new value to variable
-        self.variable_map[var_name] = new_value
+        self.variable_map[-1][var_name] = new_value
+
+        return None
 
 
     # if it's a function call, call that function and return its value
@@ -110,11 +109,20 @@ class Interpreter(InterpreterBase):
         condition_answer = self.evaluate_expression(statement_node.dict["condition"])
         if condition_answer:
             for statement in statement_node.dict["statements"]:
-                self.run_statement(statement)
+                return_value = self.run_statement(statement)
+                if return_value != None:
+                    return return_value
 
         else:
+            if statement_node.dict["else_statements"] == None:
+                return None
+
             for statement in statement_node.dict["else_statements"]:
-                self.run_statement(statement)
+                return_value = self.run_statement(statement)
+                if return_value != None:
+                    return return_value
+
+        return None
 
 
 
@@ -122,9 +130,13 @@ class Interpreter(InterpreterBase):
         condition_answer = self.evaluate_expression(statement_node.dict["condition"])
         while condition_answer:
             for statement in statement_node.dict["statements"]:
-                self.run_statement(statement)
+                return_value = self.run_statement(statement)
+                if return_value != None:
+                    return return_value
 
             condition_answer = self.evaluate_expression(statement_node.dict["condition"])
+
+        return None
 
 
     def run_statement_return(self, statement_node):
@@ -244,21 +256,15 @@ class Interpreter(InterpreterBase):
                 super().error(ErrorType.TYPE_ERROR, f"|| operands are not bool") 
 
             return op1 or op2
-        
-            
-        
-    # return the result of this function call
-    # def evaluate_expression_fcall(self, function_node):
-    #     return self.call_function_and_return(function_node)
 
 
     # return the value of this variable
     def evaluate_expression_qname(self, var_name):
 
-        if var_name not in self.variable_map.keys():
+        if var_name not in self.variable_map[-1].keys():
             super().error(ErrorType.NAME_ERROR, f"Variable {var_name} not defined")
 
-        return self.variable_map[var_name]
+        return self.variable_map[-1][var_name]
     
 
     # given a function node, call a function, and return its value. if the function has no return type, then return None.
@@ -281,9 +287,16 @@ class Interpreter(InterpreterBase):
 
 
         # calling a function that's not print or inputi
-        function_node_2 = self.get_function_node(function_node.dict["name"])
+        new_variable_map = {}
+
+
+        function_node_2 = self.get_function_node(function_node.dict["name"], len(function_node.dict["args"]))
+
+        # add arguments to the variable map
         for i, arg in enumerate(function_node_2.dict["args"]):
-            self.variable_map[arg] = self.evaluate_expression(function_node.dict["args"][i])
+            new_variable_map[arg.dict["name"]] = self.evaluate_expression(function_node.dict["args"][i])
+
+        self.variable_map.append(new_variable_map)
 
         for statement_node in function_node_2.dict["statements"]:
 
@@ -291,6 +304,8 @@ class Interpreter(InterpreterBase):
             if (return_value != None):
                 return return_value
             
+        self.variable_map.pop()
+        
         return None
     
 
@@ -311,6 +326,8 @@ class Interpreter(InterpreterBase):
                 print_string += str(self.evaluate_expression(i))
         
         super().output(print_string)
+
+        return None
 
     
     def custom_function_inputi(self, inputi_node):
@@ -345,9 +362,13 @@ class Interpreter(InterpreterBase):
 
 if __name__ == "__main__":
     program = """
-    
 def main() {
-    print((((3+4)*(6/3)))-10);
+  print(fact(5));
+}
+
+def fact(n) {
+  if (n <= 1) { return 1; }
+  return n * fact(n-1);
 }
             """
     interpreter = Interpreter()
