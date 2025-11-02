@@ -303,12 +303,12 @@ class Interpreter(InterpreterBase):
         self.variable_map.append(new_variable_map)
 
 
-
+        # print(self.variable_map)
         for statement_node in function_node_2.dict["statements"]:
-            # print(self.variable_map[-1])
 
             return_value = self.run_statement(statement_node)
             if (return_value != None and statement_node.elem_type != "fcall"):
+                self.variable_map.pop()
                 return return_value
             
         self.variable_map.pop()
@@ -370,13 +370,23 @@ class Interpreter(InterpreterBase):
 if __name__ == "__main__":
     program = """
 def main() {
-  var c;
-  c = 10;
-  if (c == 10) {
-    c = "hi";  /* reassign c from outer block */
-    print(c);
+ print(catalan(4));
+}
+
+def catalan(n) {
+	return catalan_help(n, 0, 0);
+}
+
+def catalan_help(n, ans, j) {
+ if (n < 2) {
+  return 1;
+ } else {
+  while (j < n) {
+   ans = ans + catalan(j) * catalan(n - j - 1);
+   j = j + 1;
   }
-  print(c);
+  return ans;
+ }
 }
             """
     interpreter = Interpreter()
