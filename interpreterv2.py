@@ -32,7 +32,7 @@ class Interpreter(InterpreterBase):
                 return node
             
         # if you made it here, there is no function with that name
-        super().error(ErrorType.NAME_ERROR, f"Function '{function_name}' was not found")
+        super().error(ErrorType.NAME_ERROR, "Function with this name was not found")
             
 
     # run a statement by checking if it's a variable definition, assignment, or function call, and calling its respective function
@@ -60,7 +60,7 @@ class Interpreter(InterpreterBase):
         elif elem_type == "while":
             return self.run_statement_while(statement_node)
 
-        # while statement case
+        # return statement case
         elif elem_type == "return":
             return self.run_statement_return(statement_node)
         
@@ -74,7 +74,7 @@ class Interpreter(InterpreterBase):
 
         # if the variable name already exists, return error
         if var_name in self.variable_map[-1].keys():
-            super().error(ErrorType.NAME_ERROR, f"Variable {var_name} defined more than once")
+            super().error(ErrorType.NAME_ERROR, "Variable defined more than once")
 
         # add new variable to the variable map, with initial value of None
         self.variable_map[-1][var_name] = None
@@ -89,7 +89,7 @@ class Interpreter(InterpreterBase):
 
         # if the variable name is not defined yet, it's an error
         if var_name not in self.variable_map[-1].keys():
-            super().error(ErrorType.NAME_ERROR, f"Variable {var_name} not defined")
+            super().error(ErrorType.NAME_ERROR, "Variable name not defined")
 
         # compute new value
         new_value = self.evaluate_expression(statement_node.dict["expression"])
@@ -167,12 +167,14 @@ class Interpreter(InterpreterBase):
         
         elif elem_type == "int":
             return expression_node.dict["val"]
-        
+
         elif elem_type == "bool":
             return expression_node.dict["val"]
-        
+
+                        
         elif elem_type == "nil":
             return NIL
+    
 
         else:
 
@@ -193,71 +195,85 @@ class Interpreter(InterpreterBase):
                 return op1 + op2
             
             else:
-                super().error(ErrorType.TYPE_ERROR, f"+ operand are not both int or both string") 
+                super().error(ErrorType.TYPE_ERROR, "+ operand are not both int or both string") 
     
         elif elem_type == "-":
             if not isinstance(op1, int) or not isinstance(op2, int) or isinstance(op1, bool) or isinstance(op2, bool):
-                super().error(ErrorType.TYPE_ERROR, f"- operand is not an int") 
+                super().error(ErrorType.TYPE_ERROR, "- operand is not an int") 
 
             return op1 - op2
         
         elif elem_type == "*":
             if not isinstance(op1, int) or not isinstance(op2, int) or isinstance(op1, bool) or isinstance(op2, bool):
-                super().error(ErrorType.TYPE_ERROR, f"* operand is not an int") 
+                super().error(ErrorType.TYPE_ERROR, "* operand is not an int") 
 
             return op1 * op2
         
         elif elem_type == "/":
             if not isinstance(op1, int) or not isinstance(op2, int) or isinstance(op1, bool) or isinstance(op2, bool):
-                super().error(ErrorType.TYPE_ERROR, f"/ operand is not an int") 
+                super().error(ErrorType.TYPE_ERROR, "/ operand is not an int") 
 
             return op1 // op2
         
         elif elem_type == "<":
             if not isinstance(op1, int) or not isinstance(op2, int) or isinstance(op1, bool) or isinstance(op2, bool):
-                super().error(ErrorType.TYPE_ERROR, f"< operand is not an int") 
+                super().error(ErrorType.TYPE_ERROR, "< operand is not an int") 
 
             return op1 < op2
         
         elif elem_type == "<=":
             if not isinstance(op1, int) or not isinstance(op2, int) or isinstance(op1, bool) or isinstance(op2, bool):
-                super().error(ErrorType.TYPE_ERROR, f"<= operand is not an int") 
+                super().error(ErrorType.TYPE_ERROR, "<= operand is not an int") 
 
             return op1 <= op2
         
         elif elem_type == ">":
             if not isinstance(op1, int) or not isinstance(op2, int) or isinstance(op1, bool) or isinstance(op2, bool):
-                super().error(ErrorType.TYPE_ERROR, f"> operand is not an int") 
+                super().error(ErrorType.TYPE_ERROR, "> operand is not an int") 
 
             return op1 > op2
         
         elif elem_type == ">=":
             if not isinstance(op1, int) or not isinstance(op2, int) or isinstance(op1, bool) or isinstance(op2, bool):
-                super().error(ErrorType.TYPE_ERROR, f">= operand is not an int") 
+                super().error(ErrorType.TYPE_ERROR, ">= operand is not an int") 
 
             return op1 >= op2
         
         elif elem_type == "==":
+
+            if (op1 is NIL and op2 is NIL):
+                return True
+            if (op1 is NIL or op2 is NIL):
+                return False
+
             if type(op1) != type(op2):
-                super().error(ErrorType.TYPE_ERROR, f"== operands do not have the same types") 
+                super().error(ErrorType.TYPE_ERROR, "== operands do not have the same types") 
 
             return op1 == op2
         
         elif elem_type == "!=":
+
+            if (op1 is NIL and op2 is NIL):
+                return False
+            if (op1 is NIL or op2 is NIL):
+                return True
+
             if type(op1) != type(op2):
-                super().error(ErrorType.TYPE_ERROR, f"!= operands do not have the same types") 
+                return False
+                #super().error(ErrorType.TYPE_ERROR, "!= operands do not have the same types") 
 
             return op1 != op2
         
         elif elem_type == "&&":
             if not isinstance(op1, bool) or not isinstance(op2, bool):
-                super().error(ErrorType.TYPE_ERROR, f"&& operands are not bool") 
+                return False
+                # super().error(ErrorType.TYPE_ERROR, "&& operands are not bool") 
 
             return op1 and op2
         
         elif elem_type == "||":
             if not isinstance(op1, bool) or not isinstance(op2, bool):
-                super().error(ErrorType.TYPE_ERROR, f"|| operands are not bool") 
+                super().error(ErrorType.TYPE_ERROR, "|| operands are not bool") 
 
             return op1 or op2
 
@@ -266,7 +282,7 @@ class Interpreter(InterpreterBase):
     def evaluate_expression_qname(self, var_name):
 
         if var_name not in self.variable_map[-1].keys():
-            super().error(ErrorType.NAME_ERROR, f"Variable {var_name} not defined")
+            super().error(ErrorType.NAME_ERROR, "Variable name not defined")
 
         return self.variable_map[-1][var_name]
     
@@ -324,6 +340,9 @@ class Interpreter(InterpreterBase):
 
             string_part = self.evaluate_expression(i)
 
+            if (string_part is NIL):
+                return NIL
+
             # if it's a bool (stored as True or False in python), we want to print it out in lowercase as true or false
             if (isinstance(string_part, bool)): 
                 print_string += str(self.evaluate_expression(i)).lower()
@@ -341,7 +360,7 @@ class Interpreter(InterpreterBase):
 
         # if there is more than 1 prompt, it's undefined behavior, so throw error
         if len(inputi_node.dict["args"]) > 1:
-            super().error(ErrorType.NAME_ERROR, f"No inputi() function found that takes > 1 parameter")
+            super().error(ErrorType.NAME_ERROR, "No inputi() function found that takes > 1 parameter")
 
         # if there is 1 prompt, print it out
         if len(inputi_node.dict["args"]) == 1:
@@ -355,7 +374,7 @@ class Interpreter(InterpreterBase):
 
         # if there is more than 1 prompt, it's undefined behavior, so throw error
         if len(inputs_node.dict["args"]) > 1:
-            super().error(ErrorType.NAME_ERROR, f"No inputi() function found that takes > 1 parameter")
+            super().error(ErrorType.NAME_ERROR, "No inputi() function found that takes > 1 parameter")
 
         # if there is 1 prompt, print it out
         if len(inputs_node.dict["args"]) == 1:
@@ -365,31 +384,5 @@ class Interpreter(InterpreterBase):
 
         return user_input
 
-    
-
-if __name__ == "__main__":
-    program = """
-def main() {
- print(catalan(4));
-}
-
-def catalan(n) {
-	return catalan_help(n, 0, 0);
-}
-
-def catalan_help(n, ans, j) {
- if (n < 2) {
-  return 1;
- } else {
-  while (j < n) {
-   ans = ans + catalan(j) * catalan(n - j - 1);
-   j = j + 1;
-  }
-  return ans;
- }
-}
-            """
-    interpreter = Interpreter()
-    interpreter.run(program)
 
     
