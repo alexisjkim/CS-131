@@ -21,7 +21,6 @@ class Interpreter(InterpreterBase):
         main_node = self.get_function_node("main", 0)
 
         # run main function
-        #self.run_function(main_node)
         self.call_function_and_return(main_node)
 
     # given a program node, go through its list of functions to get a function with a certain name
@@ -110,7 +109,7 @@ class Interpreter(InterpreterBase):
         if condition_answer:
             for statement in statement_node.dict["statements"]:
                 return_value = self.run_statement(statement)
-                if return_value != None and statement.elem_type != "fcall":
+                if return_value is not None and statement.elem_type != "fcall":
                     return return_value
 
         else:
@@ -119,7 +118,7 @@ class Interpreter(InterpreterBase):
 
             for statement in statement_node.dict["else_statements"]:
                 return_value = self.run_statement(statement)
-                if return_value != None and statement.elem_type != "fcall":
+                if return_value is not None and statement.elem_type != "fcall":
                     return return_value
 
         return None
@@ -131,7 +130,7 @@ class Interpreter(InterpreterBase):
         while condition_answer:
             for statement in statement_node.dict["statements"]:
                 return_value = self.run_statement(statement)
-                if return_value != None and statement.elem_type != "fcall":
+                if return_value is not None and statement.elem_type != "fcall":
                     return return_value
 
             condition_answer = self.evaluate_expression(statement_node.dict["condition"])
@@ -141,7 +140,7 @@ class Interpreter(InterpreterBase):
 
     def run_statement_return(self, statement_node):
 
-        if statement_node.dict["expression"] == None:
+        if statement_node.dict["expression"] is None:
             return NIL
 
         return_value = self.evaluate_expression(statement_node.dict["expression"])
@@ -170,7 +169,7 @@ class Interpreter(InterpreterBase):
 
         elif elem_type == "bool":
             return expression_node.dict["val"]
-
+    
                         
         elif elem_type == "nil":
             return NIL
@@ -247,7 +246,8 @@ class Interpreter(InterpreterBase):
                 return False
 
             if type(op1) != type(op2):
-                super().error(ErrorType.TYPE_ERROR, "== operands do not have the same types") 
+                return False
+                # super().error(ErrorType.TYPE_ERROR, "== operands do not have the same types") 
 
             return op1 == op2
         
@@ -323,7 +323,7 @@ class Interpreter(InterpreterBase):
         for statement_node in function_node_2.dict["statements"]:
 
             return_value = self.run_statement(statement_node)
-            if (return_value != None and statement_node.elem_type != "fcall"):
+            if (return_value is not None and statement_node.elem_type != "fcall"):
                 self.variable_map.pop()
                 return return_value
             
@@ -385,4 +385,24 @@ class Interpreter(InterpreterBase):
         return user_input
 
 
-    
+if __name__ == "__main__":
+    program = """
+def foo() { 
+ print("hello");
+ /* no explicit return command */
+}
+
+def bar() {
+  return;  /* no return value specified */
+}
+
+def main() {
+   var val;
+   val = nil;
+   if (foo() == val && bar() == nil) { print("this should print!"); }
+}
+
+
+            """
+    interpreter = Interpreter()
+    interpreter.run(program)
