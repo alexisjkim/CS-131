@@ -22,7 +22,7 @@ class Interpreter(InterpreterBase):
         main_node = self.get_main_from_program(self.ast)
 
         # run main function
-        self.run_function(main_node, [])
+        self.call_function(main_node, [])
 
      # given a program node, go through its list of functions to get the main function
     def get_main_from_program(self, program_node):
@@ -373,11 +373,7 @@ class Interpreter(InterpreterBase):
         return value
     
 
-    def run_function(self, function_node, args):
-
-        # empty scope
-        variable_map = []
-        variable_map.append({})
+    def run_function(self, function_node, args, variable_map):
 
         # initialize variable map with parameters
         for i in range(0, len(function_node.get("args"))):
@@ -407,12 +403,19 @@ class Interpreter(InterpreterBase):
 
         # calling a user-given function
 
+        new_variable_map = []
+        new_variable_map.append({})
+
         args_list = []
         for exp in expression_node.get("args"):
             args_list.append(self.evaluate_expression(exp, variable_map))
 
+        variable_map = new_variable_map
+
+        print(variable_map)
+
         function_node = self.get_function_node(function_name, len(expression_node.dict["args"]))
-        return self.run_function(function_node, args_list)
+        return self.run_function(function_node, args_list, variable_map)
     
     # given a list of nested scopes, finds the most local value of the variable
     # returns the variable's value if the variable has been declared; returns None if the variable has not been declared
@@ -537,29 +540,12 @@ if __name__ == "__main__":
     program = """
 def main() {
     var ai;
-    var bs;
-    var cb;
-    
-    ai = 42;
-    bs = "hello";
-    cb = true;
-    
-    /* Testing int conversions */
-    print("Testing int conversions:");
-    print(int(ai));      /* should print 42 */
-    print(int(cb));      /* should print 1 */
-    
-    /* Testing string conversions */
-    print("Testing string conversions:");
-    print(str(ai));   /* should print "42" */
-    print(str(bs));   /* should print "hello" */
-    print(str(cb));   /* should print "true" */
-    
-    /* Testing bool conversions */
-    print("Testing bool conversions:");
-    print(bool(ai));     /* should print true */
-    print(bool(bs));     /* should print true */
-    print(bool(cb));     /* should print true */
+    ai = 10;
+    foo(ai);
+    print(ai);
+}
+def foo(xi) {
+    xi = xi + 1;
 }
             """
     interpreter = Interpreter()
