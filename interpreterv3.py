@@ -373,11 +373,11 @@ class Interpreter(InterpreterBase):
         return value
     
 
-    def run_function(self, function_node, args, variable_map):
+    def run_function(self, function_node, variable_map):
 
         # initialize variable map with parameters
-        for i in range(0, len(function_node.get("args"))):
-            variable_map[0][function_node.get("args")[i].get("name")] = args[i]
+        # for i in range(0, len(function_node.get("args"))):
+        #     variable_map[0][function_node.get("args")[i].get("name")] = args[i]
 
         for statement_node in function_node.get("statements"):
             return_value = self.run_statement(statement_node, variable_map)
@@ -401,21 +401,59 @@ class Interpreter(InterpreterBase):
             return self.custom_function_inputs(expression_node, variable_map)
 
 
-        # calling a user-given function
+
+
+        '''
+
+        if you made it here, then you are calling a user-defined function (not a built-in one)
+
+        how function parameters are handled:
+        in call_function(), the caller will create a new variable_map called new_variable_map; this is the nested scopes for the callee to use.
+        then, the caller will load new_variable_map[0] (i.e. function-level scope) with all the parameters and their initial values.
+        in reference_args, caller will keep track of the mapping of <name of the reference variable in caller function> to <name of the reference variable in callee function>
+        then call run_function() to run the function, and make changes to new_variable_map
+        after run_function(), updated values for the parameters will be reflected in new_variable_map. using reference_args, update the caller's variable_map with these values.
+        
+        '''
+
+        function_node = self.get_function_node(function_name, len(expression_node.dict["args"]))
 
         new_variable_map = []
         new_variable_map.append({})
 
-        args_list = []
-        for exp in expression_node.get("args"):
-            args_list.append(self.evaluate_expression(exp, variable_map))
+        reference_args = {}
 
-        variable_map = new_variable_map
 
-        print(variable_map)
+        
 
-        function_node = self.get_function_node(function_name, len(expression_node.dict["args"]))
-        return self.run_function(function_node, args_list, variable_map)
+
+
+        # put the arguments into the function level scope; key is the formal parameter name, value is the passed in value
+        for i, arg in enumerate(function_node.dict["args"]):
+            arg_name = arg.dict["name"]
+            arg_value = self.evaluate_expression(expression_node.dict["args"][i], variable_map)
+
+            new_variable_map[-1][arg_name] = arg_value
+
+            # if it's pass by reference, then reference_args [ name of the variable here ] = name of the variable inside the function
+            if arg.dict["ref"] == True:
+                reference_args[expression_node.dict["args"][i].dict["name"]] = arg_name
+
+
+        # call the function with our new variable map
+        return_value = self.run_function(function_node, new_variable_map)
+
+        # load any pass by reference parameters back into their variables
+        for key, value in reference_args.items():
+            new_value = self.get_variable(value, new_variable_map)
+            set_variable_result = self.set_variable(key, new_value, variable_map)
+
+            if set_variable_result != True:
+                super().error(ErrorType.NAME_ERROR, "Can't find a variable with this name")
+    
+        return return_value
+
+        
     
     # given a list of nested scopes, finds the most local value of the variable
     # returns the variable's value if the variable has been declared; returns None if the variable has not been declared
@@ -423,6 +461,18 @@ class Interpreter(InterpreterBase):
         for scope in reversed(variable_map):
             if var_name in scope:
                 return scope[var_name]
+            
+        return None
+    
+
+    # given a list of nested scopes, sets a variable's value to the given value
+    # returns True if the variable is successfully found and set; returns None if the variable name isn't in any scope
+    def set_variable(self, var_name, value, variable_map):
+
+        for scope in reversed(variable_map):
+            if var_name in scope:
+                scope[var_name] = value
+                return True
             
         return None
 
@@ -544,8 +594,8 @@ def main() {
     foo(ai);
     print(ai);
 }
-def foo(xi) {
-    xi = xi + 1;
+def foo(&ai) {
+    ai = ai + 1;
 }
             """
     interpreter = Interpreter()
