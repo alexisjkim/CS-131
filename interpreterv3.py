@@ -55,6 +55,10 @@ class Interpreter(InterpreterBase):
         if elem_type == "vardef":
             self.run_statement_vardef(statement_node, variable_map)
 
+        # bvardef case
+        elif elem_type == "bvardef":
+            self.run_statement_bvardef(statement_node, variable_map)
+
         # assignment case
         elif elem_type == "=":
             self.run_statement_assignment(statement_node, variable_map)
@@ -65,11 +69,17 @@ class Interpreter(InterpreterBase):
 
         # if statement case
         elif elem_type == "if":
-            return self.run_statement_if(statement_node, variable_map)
+            variable_map.append({}) # local scope for if statement
+            return_value = self.run_statement_if(statement_node, variable_map)
+            variable_map.pop() # remove that local scope
+            return return_value
 
         # while statement case
         elif elem_type == "while":
-            return self.run_statement_while(statement_node, variable_map)
+            variable_map.append({}) # local scope for if statement
+            return_value = self.run_statement_while(statement_node, variable_map)
+            variable_map.pop() # remove that local scope
+            return return_value
 
         # return statement case
         elif elem_type == "return":
@@ -81,12 +91,35 @@ class Interpreter(InterpreterBase):
 
         var_name = statement_node.get("name")
 
+        # if variable name doesn't end with one of the valid types, then error
+        last_letter = var_name[-1]
+        if (last_letter != 'i' and last_letter != 's' and last_letter != 'b' and last_letter != 'o'):
+            super().error(ErrorType.NAME_ERROR, "Variable name does not end with a valid type character")
+
         # if the variable name already exists, return error
-        if var_name in variable_map:
+        if self.get_variable(var_name, variable_map) != None:
             super().error(ErrorType.NAME_ERROR, "Variable defined more than once")
 
-        # add new variable to the variable map, with initial value of None
-        variable_map[var_name] = None
+        # add new variable to the variable map at function scope, with initial value of None
+        variable_map[0][var_name] = NIL
+
+
+    # run a bvardef statement
+    def run_statement_bvardef(self, statement_node, variable_map):
+        var_name = statement_node.get("name")
+
+        # if variable name doesn't end with one of the valid types, then error
+        last_letter = var_name[-1]
+        if (last_letter != 'i' and last_letter != 's' and last_letter != 'b' and last_letter != 'o'):
+            super().error(ErrorType.NAME_ERROR, "Variable name does not end with a valid type character")
+
+        # if the variable name already exists, return error
+        if self.get_variable(var_name, variable_map) != None:
+            super().error(ErrorType.NAME_ERROR, "Variable defined more than once")
+
+        # add new variable to the variable map at the MOST LOCAL SCOPE, with initial value of None
+        variable_map[-1][var_name] = NIL
+
 
 
     # if it's an assignment statement, update variable map with new value
@@ -95,14 +128,19 @@ class Interpreter(InterpreterBase):
         var_name = statement_node.dict["var"]
 
         # if the variable name is not defined yet, it's an error
-        if not var_name in variable_map:
+        if self.get_variable(var_name, variable_map) == None:
             super().error(ErrorType.NAME_ERROR, "Variable name not defined")
 
         # compute new value
         new_value = self.evaluate_expression(statement_node.get("expression"), variable_map)
 
-        # assign new value to variable
-        variable_map[var_name] = new_value
+        # assign new value to the variable with this name and the most local scope
+        for scope in reversed(variable_map):
+            if var_name in scope:
+                scope[var_name] = new_value
+                return
+            
+        return None
 
 
     # if it's a function call, call that function and return its value
@@ -111,6 +149,7 @@ class Interpreter(InterpreterBase):
     
 
     def run_statement_if(self, statement_node, variable_map):
+
         condition_answer = self.evaluate_expression(statement_node.get("condition"), variable_map)
 
         if type(condition_answer) != bool:
@@ -135,6 +174,7 @@ class Interpreter(InterpreterBase):
 
 
     def run_statement_while(self, statement_node, variable_map):
+
         condition_answer = self.evaluate_expression(statement_node.dict["condition"], variable_map)
         if type(condition_answer) != bool:
             super().error(ErrorType.TYPE_ERROR, "condition for while statement is not a bool")
@@ -168,6 +208,9 @@ class Interpreter(InterpreterBase):
 
         if elem_type == "fcall":
             return self.call_function(expression_node, variable_map)
+        
+        elif elem_type == "convert":
+            return self.evaluate_expression_convert(expression_node, variable_map)
 
         elif elem_type == "qname":
             var_name = expression_node.dict["name"]
@@ -181,6 +224,9 @@ class Interpreter(InterpreterBase):
 
         elif elem_type == "bool":
             return expression_node.dict["val"]
+        
+        elif elem_type == "@":
+            return {}
     
         elif elem_type == "nil":
             return NIL
@@ -300,23 +346,42 @@ class Interpreter(InterpreterBase):
                 super().error(ErrorType.TYPE_ERROR, "|| operands are not bool") 
 
             return op1 or op2
+        
+
+    def evaluate_expression_convert(self, expression_node, variable_map):
+        to_type = expression_node.dict["to_type"]
+
+        if to_type == "int":
+            return self.custom_function_int(expression_node, variable_map)
+        
+        elif to_type == "str":
+            return self.custom_function_str(expression_node, variable_map)
+        
+        elif to_type == "bool":
+            return self.custom_function_bool(expression_node, variable_map)
+            
 
 
     # return the value of this variable
     def evaluate_expression_qname(self, var_name, variable_map):
 
-        if not var_name in variable_map or variable_map[var_name] == None:
+        value = self.get_variable(var_name, variable_map)
+
+        if value == None:
             super().error(ErrorType.NAME_ERROR, "Variable name not defined")
 
-        return variable_map[var_name]
+        return value
     
 
     def run_function(self, function_node, args):
-        variable_map = dict()
+
+        # empty scope
+        variable_map = []
+        variable_map.append({})
 
         # initialize variable map with parameters
         for i in range(0, len(function_node.get("args"))):
-            variable_map[function_node.get("args")[i].get("name")] = args[i]
+            variable_map[0][function_node.get("args")[i].get("name")] = args[i]
 
         for statement_node in function_node.get("statements"):
             return_value = self.run_statement(statement_node, variable_map)
@@ -334,11 +399,9 @@ class Interpreter(InterpreterBase):
             return self.custom_function_print(expression_node, variable_map)
 
         elif function_name == "inputi":
-            
             return self.custom_function_inputi(expression_node, variable_map)
         
         elif function_name == "inputs":
-            
             return self.custom_function_inputs(expression_node, variable_map)
 
 
@@ -351,6 +414,15 @@ class Interpreter(InterpreterBase):
         function_node = self.get_function_node(function_name, len(expression_node.dict["args"]))
         return self.run_function(function_node, args_list)
     
+    # given a list of nested scopes, finds the most local value of the variable
+    # returns the variable's value if the variable has been declared; returns None if the variable has not been declared
+    def get_variable(self, var_name, variable_map):
+        for scope in reversed(variable_map):
+            if var_name in scope:
+                return scope[var_name]
+            
+        return None
+
 
     def custom_function_print(self, print_node, variable_map):
 
@@ -403,16 +475,91 @@ class Interpreter(InterpreterBase):
         user_input = super().get_input()
 
         return str(user_input)
+    
+    def custom_function_int(self, convert_node, variable_map):
 
+        value = self.evaluate_expression(convert_node.dict["expr"], variable_map)
+        value_type = type(value)
+
+        if value_type == int:
+            return value
+        elif value_type == str:
+            try:
+                return int(value)
+            except:
+                super().error(ErrorType.TYPE_ERROR, "Invalid conversion from string to int")
+        elif value_type == bool:
+            if value == True:
+                return 1
+            else:
+                return 0
+        elif value_type == {}:    
+            super().error(ErrorType.TYPE_ERROR, "Invalid conversion of object to int")
+
+
+    def custom_function_str(self, convert_node, variable_map):
+
+        value = self.evaluate_expression(convert_node.dict["expr"], variable_map)
+        value_type = type(value)
+
+        if value_type == str:
+            return value
+        elif value_type == int:
+            return str(value)
+        elif value_type == bool:
+            return str(value).lower()
+        elif value_type == {}:    
+            super().error(ErrorType.TYPE_ERROR, "Invalid conversion of object to str")
+
+    def custom_function_bool(self, convert_node, variable_map):
+
+        value = self.evaluate_expression(convert_node.dict["expr"], variable_map)
+        value_type = type(value)
+
+        if value_type == bool:
+            return value
+        elif value_type == int:
+            if value == 0:
+                return False
+            else:
+                return True
+        elif value_type == str:
+            if value == "":
+                return False
+            else:
+                return True
+        elif value_type == {}:    
+            super().error(ErrorType.TYPE_ERROR, "Invalid conversion of object to bool")
+            
+    
 
 if __name__ == "__main__":
     program = """
 def main() {
-    var condition;
-    condition = nil;
-    while (condition) {
-        print("I should not be printing!");
-    }
+    var ai;
+    var bs;
+    var cb;
+    
+    ai = 42;
+    bs = "hello";
+    cb = true;
+    
+    /* Testing int conversions */
+    print("Testing int conversions:");
+    print(int(ai));      /* should print 42 */
+    print(int(cb));      /* should print 1 */
+    
+    /* Testing string conversions */
+    print("Testing string conversions:");
+    print(str(ai));   /* should print "42" */
+    print(str(bs));   /* should print "hello" */
+    print(str(cb));   /* should print "true" */
+    
+    /* Testing bool conversions */
+    print("Testing bool conversions:");
+    print(bool(ai));     /* should print true */
+    print(bool(bs));     /* should print true */
+    print(bool(cb));     /* should print true */
 }
             """
     interpreter = Interpreter()
