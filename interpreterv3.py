@@ -18,6 +18,9 @@ class Interpreter(InterpreterBase):
         # self.variable_map = []
         # self.variable_map.append({})
 
+        # check that all functions have valid parameter types
+        self.check_function_parameter_types(self.ast)
+
         # get main function
         main_node = self.get_main_from_program(self.ast)
 
@@ -34,12 +37,30 @@ class Interpreter(InterpreterBase):
         # if you made it here, there is no main() function
         super().error(ErrorType.NAME_ERROR, "No main() function was found")
 
+    # called once at the start of running; makes sure that every function parameter ends with a type character ('i', 's', 'b', 'o')
+    def check_function_parameter_types(self, program_node):
+
+        for node in program_node.dict["functions"]:
+            for arg in node.dict["args"]:
+                last_letter = arg.dict["name"][-1]
+
+                if last_letter != 'i' and last_letter != 's' and last_letter != 'b' and last_letter != 'o':
+                    super().error(ErrorType.TYPE_ERROR, "Function parameter does not have a valid type")
+
+
 
     # given a program node, go through its list of functions to get a function with a certain name
-    def get_function_node(self, function_name, arg_count):
+    def get_function_node(self, function_name, args):
 
         for node in self.ast.get("functions"):
-            if node.get("name") == function_name and len(node.dict["args"]) == arg_count:
+
+            # if the name of this function matches, and the argument count is the same:
+            if node.get("name") == function_name and len(node.dict["args"]) == len(args):
+
+
+                # check that the type of each parameter matches the passed-in argument
+                # for i, arg
+
                 return node
             
         # if you made it here, there is no function with that name
@@ -101,8 +122,15 @@ class Interpreter(InterpreterBase):
         if self.get_variable(var_name, variable_map) != None:
             super().error(ErrorType.NAME_ERROR, "Variable defined more than once")
 
-        # add new variable to the variable map at function scope, with initial value of None
-        variable_map[0][var_name] = NIL
+        # add new variable to the variable map at function scope, with the default initial value
+        if last_letter == 'i':
+            variable_map[0][var_name] = 0
+        elif last_letter == 's':
+            variable_map[0][var_name] = ""
+        elif last_letter == 'b':
+            variable_map[0][var_name] = False
+        elif last_letter == 'o':
+            variable_map[0][var_name] = NIL
 
 
     # run a bvardef statement
@@ -119,7 +147,14 @@ class Interpreter(InterpreterBase):
             super().error(ErrorType.NAME_ERROR, "Variable defined more than once")
 
         # add new variable to the variable map at the MOST LOCAL SCOPE, with initial value of None
-        variable_map[-1][var_name] = NIL
+        if last_letter == 'i':
+            variable_map[-1][var_name] = 0
+        elif last_letter == 's':
+            variable_map[-1][var_name] = ""
+        elif last_letter == 'b':
+            variable_map[-1][var_name] = False
+        elif last_letter == 'o':
+            variable_map[-1][var_name] = NIL
 
 
 
@@ -470,13 +505,45 @@ class Interpreter(InterpreterBase):
         # initialize variable map with parameters
         # for i in range(0, len(function_node.get("args"))):
         #     variable_map[0][function_node.get("args")[i].get("name")] = args[i]
+        return_value = None
 
         for statement_node in function_node.get("statements"):
             return_value = self.run_statement(statement_node, variable_map)
             if return_value is not None:
-                return return_value
+                break
+
+        function_name = function_node.dict["name"]
+        last_letter = function_name[-1]
+
+        # if there was a return value, then make sure that it matches with the function's type
+        if return_value != None:
+            if last_letter == 'i' and not isinstance(return_value, int):
+                super().error(ErrorType.TYPE_ERROR, "Return type of function is not an int")
+            elif last_letter == 's' and not isinstance(return_value, str):
+                super().error(ErrorType.TYPE_ERROR, "Return type of function is not an int")
+            elif last_letter == 'b' and not isinstance(return_value, bool):
+                super().error(ErrorType.TYPE_ERROR, "Return type of function is not an int")
+            elif last_letter == 'o' and not isinstance(return_value, dict):
+                super().error(ErrorType.TYPE_ERROR, "Return type of function is not an int")
+            elif last_letter == 'v' and return_value != None:
+                super().error(ErrorType.TYPE_ERROR, "Return type of function is not an int")
     
-        return NIL
+        # or if there was no return value, then set the return value to the default for that type
+        elif return_value == None:
+            if last_letter == 'i':
+                return_value = 0
+            elif last_letter == 's':
+                return_value = ""
+            elif last_letter == 'b':
+                return_value = False
+            elif last_letter == 'o':
+                return_value = NIL
+            elif last_letter == 'v':
+                return_value = None
+
+        
+            
+        return return_value
 
     # given a function node, call a function, and return its value. if the function has no return type, then return None.
     def call_function(self, expression_node, variable_map):
@@ -508,7 +575,7 @@ class Interpreter(InterpreterBase):
         
         '''
 
-        function_node = self.get_function_node(function_name, len(expression_node.dict["args"]))
+        function_node = self.get_function_node(function_name, expression_node.dict["args"])
 
         new_variable_map = []
         new_variable_map.append({})
@@ -542,7 +609,7 @@ class Interpreter(InterpreterBase):
 
             if set_variable_result != True:
                 super().error(ErrorType.NAME_ERROR, "Can't find a variable with this name")
-    
+
         return return_value
 
         
@@ -680,14 +747,52 @@ class Interpreter(InterpreterBase):
 
 if __name__ == "__main__":
     program = """
+def getValuei() {
+  return 100;
+}
+
+def getValuei(ai) {
+  return ai + 50;
+}
+
+def getValuei(ab) {
+  if (ab) {
+    return 200;
+  } else {
+    return 300;
+  }
+}
+
+def getValuei(ao, bs) {
+  return 400;
+}
+
+def getValuei(as, bi) {
+  return bi + 10;
+}
+
 def main() {
-  var uo; 
-  uo = @;
-  var ao; 
-  ao = @;
-  uo.addresso = ao;
-  uo.addresso.zipi = 90024;
-  print(uo.addresso.zipi);  /* 90024 */
+  var resulti;
+  
+  resulti = getValuei();
+  print(resulti);
+  
+  resulti = getValuei(25);
+  print(resulti);
+  
+  resulti = getValuei(true);
+  print(resulti);
+  
+  resulti = getValuei(false);
+  print(resulti);
+  
+  var o;
+  o = @;
+  resulti = getValuei(o, "test");
+  print(resulti);
+  
+  resulti = getValuei("hello", 90);
+  print(resulti);
 }
             """
     interpreter = Interpreter()
