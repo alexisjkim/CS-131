@@ -96,6 +96,7 @@ class Interpreter(InterpreterBase):
         if (last_letter != 'i' and last_letter != 's' and last_letter != 'b' and last_letter != 'o'):
             super().error(ErrorType.NAME_ERROR, "Variable name does not end with a valid type character")
 
+
         # if the variable name already exists, return error
         if self.get_variable(var_name, variable_map) != None:
             super().error(ErrorType.NAME_ERROR, "Variable defined more than once")
@@ -127,19 +128,68 @@ class Interpreter(InterpreterBase):
 
         var_name = statement_node.dict["var"]
 
-        # if the variable name is not defined yet, it's an error
-        if self.get_variable(var_name, variable_map) == None:
-            super().error(ErrorType.NAME_ERROR, "Variable name not defined")
-
         # compute new value
-        new_value = self.evaluate_expression(statement_node.get("expression"), variable_map)
+        new_value = self.evaluate_expression(statement_node.dict["expression"], variable_map)
 
-        # assign new value to the variable with this name and the most local scope
-        for scope in reversed(variable_map):
-            if var_name in scope:
-                scope[var_name] = new_value
+        # split the variable name by . to check if it's a nested object assignment
+        split_name = var_name.split(".")
+
+        # handle assignment of object types
+        if split_name[0][-1] == "o":
+
+            # get outermost object from the variable map
+            current_object = self.get_variable(split_name[0], variable_map)
+
+            # if the outermost object is not in the variable map, then error
+            if current_object == None:
+                super().error(ErrorType.NAME_ERROR, "Object variable doesn't exist")
+
+            # handle this case separately because it makes it easier later to make sure the updates actually go to the final variable_map
+            if len(split_name) == 1:
+                for scope in reversed(variable_map):
+                    if split_name[0] in scope:
+                        scope[split_name[0]] = new_value
+                        return
+                super().error(ErrorType.NAME_ERROR, "Object variable doesn't exist")    
+                
+            # for each nested level of object (not including the final assignment variable), go into the current object
+            for i in range(1, len(split_name)-1):
+
+                # if the current level is NIL or not an object, but it should be an object because we still have more nesting to go, then error
+                if current_object == NIL or not isinstance(current_object, dict):
+                    super().error(ErrorType.FAULT_ERROR, "Object path doesn't exist")
+
+                # if the current level is an object, but it doesn't contain split_name[i] as a key when it should, then error
+                if split_name[i] not in current_object:
+                    super().error(ErrorType.FAULT_ERROR, "Object path doesn't exist")
+
+                current_object = current_object[split_name[i]]
+
+            # if we want to set the whole object to NIL, then do so and return
+            if new_value == NIL:
+                current_object = NIL
                 return
             
+            # otherwise, we want to put a value into the object. so if the object is currently NIL, then make it an empty dictionary.
+            if current_object == NIL:
+                current_object = {}
+
+            # add this value to the current object and finish
+            current_object[split_name[-1]] = new_value
+
+        # handle assignment of all non-object types
+        else:
+
+            # if the variable name is not defined yet, it's an error
+            if self.get_variable(var_name, variable_map) == None:
+                super().error(ErrorType.NAME_ERROR, "Variable name not defined")
+
+            # assign new value to the variable with this name and the most local scope
+            for scope in reversed(variable_map):
+                if var_name in scope:
+                    scope[var_name] = new_value
+                    return
+                
         return None
 
 
@@ -365,10 +415,52 @@ class Interpreter(InterpreterBase):
     # return the value of this variable
     def evaluate_expression_qname(self, var_name, variable_map):
 
-        value = self.get_variable(var_name, variable_map)
+        split_name = var_name.split(".")
 
-        if value == None:
-            super().error(ErrorType.NAME_ERROR, "Variable name not defined")
+        if split_name[0][-1] == "o":
+
+            if len(split_name) == 1:
+                current_object = self.get_variable(split_name[0], variable_map)
+                if (current_object == None):
+                    super().error(ErrorType.NAME_ERROR, "Object variable doesn't exist")
+                return current_object
+                
+            # current object is the outermost object name, which we get from the variable map
+            current_object = self.get_variable(split_name[0], variable_map)
+
+            # if the outermost object name is not in the variable map, then the variable doesn't exist, so return 
+            if current_object == None:
+                super().error(ErrorType.NAME_ERROR, "Object variable doesn't exist")
+
+            for i in range(1, len(split_name) - 1):
+
+                # if the current level is NIL or not an object, but it should be an object because we still have more nesting to go, then error
+                if current_object == NIL or not isinstance(current_object, dict):
+                    super().error(ErrorType.FAULT_ERROR, "Object path doesn't exist")
+
+                # if the current level is an object, but it doesn't contain split[i] as a key when it should, then error
+                if split_name[i] not in current_object:
+                    super().error(ErrorType.FAULT_ERROR, "Object path doesn't exist")
+
+                current_object = current_object[split_name[i]]
+
+            # if the last object is NIL or the variable name is not in the object, then error
+            if (current_object == NIL or split_name[-1] not in current_object):
+                super().error(ErrorType.FAULT_ERROR, "Object path doesn't exist")
+
+            # if you're here, it means the variable was found, so return the value
+            return current_object[split_name[-1]]
+        
+
+
+        
+
+
+        else:
+            value = self.get_variable(var_name, variable_map)
+
+            if value == None:
+                super().error(ErrorType.NAME_ERROR, "Variable name not defined")
 
         return value
     
@@ -589,13 +681,13 @@ class Interpreter(InterpreterBase):
 if __name__ == "__main__":
     program = """
 def main() {
-    var ai;
-    ai = 10;
-    foo(ai);
-    print(ai);
-}
-def foo(&ai) {
-    ai = ai + 1;
+  var uo; 
+  uo = @;
+  var ao; 
+  ao = @;
+  uo.addresso = ao;
+  uo.addresso.zipi = 90024;
+  print(uo.addresso.zipi);  /* 90024 */
 }
             """
     interpreter = Interpreter()
