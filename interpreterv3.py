@@ -52,6 +52,8 @@ class Interpreter(InterpreterBase):
     # given a program node, go through its list of functions to get a function with a certain name
     def get_function_node(self, function_name, arg_values):
 
+        node_answer = None
+
         for node in self.ast.get("functions"):
 
             # if the name of this function matches, and the argument count is the same:
@@ -75,10 +77,17 @@ class Interpreter(InterpreterBase):
 
                 # all parameters match, so return this node
                 if parameter_match:
-                    return node
 
-        # if you made it here, there is no function with that name
-        super().error(ErrorType.NAME_ERROR, "Function with this name was not found")
+                    # if we already found a function match and we found another, then this is an error
+                    if node_answer != None:
+                        super().error(ErrorType.NAME_ERROR, "Duplicate function signatures found")
+                    node_answer = node
+                
+        # if you didn't find a node, then the function doesn't exist, so it's an error
+        if node_answer == None:
+            super().error(ErrorType.NAME_ERROR, "Function with this name was not found")
+
+        return node_answer
             
 
     # run a statement by checking if it's a variable definition, assignment, or function call, and calling its respective function
