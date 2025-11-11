@@ -210,7 +210,7 @@ class Interpreter(InterpreterBase):
 
                 # if the current level is an object, but it doesn't contain split_name[i] as a key when it should, then error
                 if split_name[i] not in current_object:
-                    super().error(ErrorType.FAULT_ERROR, "Object path doesn't exist")
+                    super().error(ErrorType.NAME_ERROR, "Object path doesn't exist")
 
                 current_object = current_object[split_name[i]]
 
