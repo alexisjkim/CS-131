@@ -50,19 +50,33 @@ class Interpreter(InterpreterBase):
 
 
     # given a program node, go through its list of functions to get a function with a certain name
-    def get_function_node(self, function_name, args):
+    def get_function_node(self, function_name, arg_values):
 
         for node in self.ast.get("functions"):
 
             # if the name of this function matches, and the argument count is the same:
-            if node.get("name") == function_name and len(node.dict["args"]) == len(args):
+            if node.get("name") == function_name and len(node.dict["args"]) == len(arg_values):
 
+                parameter_match = True
 
-                # check that the type of each parameter matches the passed-in argument
-                # for i, arg
+                # check that the type of each parameter matches the passed-in argument. if a parameter doesn't match, then set 
+                for i, arg_value in enumerate(arg_values):
+                    # arg_value = self.evaluate_expression(arg, variable_map) # the value of the passed-in argument
+                    last_letter = node.dict["args"][i].dict["name"][-1]
 
-                return node
-            
+                    if last_letter == 'i' and (not isinstance(arg_value, int) or isinstance(arg_value, bool)):
+                        parameter_match = False
+                    elif last_letter == 's' and not isinstance(arg_value, str):
+                        parameter_match = False
+                    elif last_letter == 'b' and not isinstance(arg_value, bool):
+                        parameter_match = False
+                    elif last_letter == 'o' and not isinstance(arg_value, dict):
+                        parameter_match = False
+
+                # all parameters match, so return this node
+                if parameter_match:
+                    return node
+
         # if you made it here, there is no function with that name
         super().error(ErrorType.NAME_ERROR, "Function with this name was not found")
             
@@ -517,7 +531,7 @@ class Interpreter(InterpreterBase):
 
         # if there was a return value, then make sure that it matches with the function's type
         if return_value != None:
-            if last_letter == 'i' and not isinstance(return_value, int):
+            if last_letter == 'i' and (not isinstance(return_value, int) or isinstance(return_value, bool)):
                 super().error(ErrorType.TYPE_ERROR, "Return type of function is not an int")
             elif last_letter == 's' and not isinstance(return_value, str):
                 super().error(ErrorType.TYPE_ERROR, "Return type of function is not an int")
@@ -575,22 +589,24 @@ class Interpreter(InterpreterBase):
         
         '''
 
-        function_node = self.get_function_node(function_name, expression_node.dict["args"])
+        arg_values = []
+        for arg in expression_node.dict["args"]:
+            arg_values.append(self.evaluate_expression(arg, variable_map))
+
+        function_node = self.get_function_node(function_name, arg_values)
 
         new_variable_map = []
         new_variable_map.append({})
 
         reference_args = {}
 
-
         
-
-
+    
 
         # put the arguments into the function level scope; key is the formal parameter name, value is the passed in value
         for i, arg in enumerate(function_node.dict["args"]):
             arg_name = arg.dict["name"]
-            arg_value = self.evaluate_expression(expression_node.dict["args"][i], variable_map)
+            arg_value = arg_values[i]
 
             new_variable_map[-1][arg_name] = arg_value
 
