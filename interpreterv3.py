@@ -1,12 +1,14 @@
 from intbase import InterpreterBase, ErrorType
 from brewparse import parse_program
 
-NIL = object()
+NIL = object() # default value for Objects
+VOID = object() # return type of void functions
+DEFAULT = object() # what run_statement() runs for an empty return statement return; so run_function() knows to return default value
 
 class Interpreter(InterpreterBase):
 
     def __init__(self, console_output=True, inp=None, trace_output=False):
-        super().__init__(console_output, inp) 
+        super().__init__(console_output, inp)
 
     def run(self, program):
 
@@ -19,7 +21,7 @@ class Interpreter(InterpreterBase):
         # self.variable_map.append({})
 
         # check that all functions have valid parameter types
-        self.check_function_parameter_types(self.ast)
+        self.check_functions_validity(self.ast)
 
         # get main function
         main_node = self.get_main_from_program(self.ast)
@@ -37,16 +39,48 @@ class Interpreter(InterpreterBase):
         # if you made it here, there is no main() function
         super().error(ErrorType.NAME_ERROR, "No main() function was found")
 
-    # called once at the start of running; makes sure that every function parameter ends with a type character ('i', 's', 'b', 'o')
-    def check_function_parameter_types(self, program_node):
+    # called once at the start of running; makes sure that:
+    # no two functions have the same name + type signature
+    # every function's name ends with a valid type letter
+    # every function parameter ends with a type character ('i', 's', 'b', 'o') 
+    def check_functions_validity(self, program_node):
 
         for node in program_node.dict["functions"]:
+
+            function_name = node.dict["name"]
+            function_type = function_name[-1]
+
+            if (function_name != "main" and function_type != 'i' and function_type != 's' and function_type != 'b' and function_type != 'o' and function_type != 'v'):
+                super().error(ErrorType.TYPE_ERROR, "Function name does not have a valid type")
+
             for arg in node.dict["args"]:
                 last_letter = arg.dict["name"][-1]
 
                 if last_letter != 'i' and last_letter != 's' and last_letter != 'b' and last_letter != 'o':
                     super().error(ErrorType.TYPE_ERROR, "Function parameter does not have a valid type")
 
+            
+        # checking if two functions have the same name + type signature
+        for i in range(0, len(program_node.dict["functions"])):
+            node1 = program_node.dict["functions"][i]
+
+            for j in range(i+1, len(program_node.dict["functions"])):
+                node2 = program_node.dict["functions"][j]
+
+                # if two functions have the same name and number of args:
+                if node1.dict["name"] == node2.dict["name"] and len(node1.dict["args"]) == len(node2.dict["args"]):
+                    
+                    same_signatures = True
+
+                    # check if all their args are the same type
+                    for k in range(0, len(node1.dict["args"])):
+                        type1 = node1.dict["args"][k].dict["name"][-1]
+                        type2 = node2.dict["args"][k].dict["name"][-1]
+                        if type1 != type2:
+                            same_signatures = False
+
+                    if same_signatures:
+                        super().error(ErrorType.NAME_ERROR, "Two functions have the same name and signature")
 
 
     # given a program node, go through its list of functions to get a function with a certain name
@@ -98,18 +132,22 @@ class Interpreter(InterpreterBase):
         # vardef case
         if elem_type == "vardef":
             self.run_statement_vardef(statement_node, variable_map)
+            return None
 
         # bvardef case
         elif elem_type == "bvardef":
             self.run_statement_bvardef(statement_node, variable_map)
+            return None
 
         # assignment case
         elif elem_type == "=":
             self.run_statement_assignment(statement_node, variable_map)
+            return None
 
         # function call case
         elif elem_type == "fcall":
             self.run_statement_fcall(statement_node, variable_map)
+            return None
 
         # if statement case
         elif elem_type == "if":
@@ -238,6 +276,15 @@ class Interpreter(InterpreterBase):
         # handle assignment of all non-object types
         else:
 
+            last_letter = var_name[-1]
+            if last_letter == 'i' and (not isinstance(new_value, int) or isinstance(new_value, bool)):
+                super().error(ErrorType.TYPE_ERROR, "Not allowed to assign non-int value to int variable")
+            elif last_letter == 's' and not isinstance(new_value, str):
+                super().error(ErrorType.TYPE_ERROR, "Not allowed to assign non-str value to str variable")
+            elif last_letter == 'b' and not isinstance(new_value, bool):
+                super().error(ErrorType.TYPE_ERROR, "Not allowed to assign non-bool value to bool variable")
+
+
             # if the variable name is not defined yet, it's an error
             if self.get_variable(var_name, variable_map) == None:
                 super().error(ErrorType.NAME_ERROR, "Variable name not defined")
@@ -301,7 +348,7 @@ class Interpreter(InterpreterBase):
     def run_statement_return(self, statement_node, variable_map):
 
         if statement_node.get("expression") is None:
-            return NIL
+            return DEFAULT # this tells run_function() that there was a return value, so return the default
 
         return_value = self.evaluate_expression(statement_node.dict["expression"], variable_map)
         return return_value
@@ -426,7 +473,6 @@ class Interpreter(InterpreterBase):
 
             if type(op1) != type(op2):
                 return False
-                # super().error(ErrorType.TYPE_ERROR, "== operands do not have the same types") 
 
             return op1 == op2
         
@@ -525,9 +571,6 @@ class Interpreter(InterpreterBase):
 
     def run_function(self, function_node, variable_map):
 
-        # initialize variable map with parameters
-        # for i in range(0, len(function_node.get("args"))):
-        #     variable_map[0][function_node.get("args")[i].get("name")] = args[i]
         return_value = None
 
         for statement_node in function_node.get("statements"):
@@ -535,24 +578,14 @@ class Interpreter(InterpreterBase):
             if return_value is not None:
                 break
 
+        if return_value == None:
+            return_value = DEFAULT
+
         function_name = function_node.dict["name"]
         last_letter = function_name[-1]
 
-        # if there was a return value, then make sure that it matches with the function's type
-        if return_value != None:
-            if last_letter == 'i' and (not isinstance(return_value, int) or isinstance(return_value, bool)):
-                super().error(ErrorType.TYPE_ERROR, "Return type of function is not an int")
-            elif last_letter == 's' and not isinstance(return_value, str):
-                super().error(ErrorType.TYPE_ERROR, "Return type of function is not an int")
-            elif last_letter == 'b' and not isinstance(return_value, bool):
-                super().error(ErrorType.TYPE_ERROR, "Return type of function is not an int")
-            elif last_letter == 'o' and not isinstance(return_value, dict):
-                super().error(ErrorType.TYPE_ERROR, "Return type of function is not an int")
-            elif last_letter == 'v' and return_value != None:
-                super().error(ErrorType.TYPE_ERROR, "Return type of function is not an int")
-    
-        # or if there was no return value, then set the return value to the default for that type
-        elif return_value == None:
+         # if there was no return value, then set the return value to the default for that type
+        if return_value == DEFAULT:
             if last_letter == 'i':
                 return_value = 0
             elif last_letter == 's':
@@ -561,8 +594,24 @@ class Interpreter(InterpreterBase):
                 return_value = False
             elif last_letter == 'o':
                 return_value = NIL
-            elif last_letter == 'v':
-                return_value = None
+            elif last_letter == 'v' or function_name == "main":
+                return_value = VOID
+
+        # if there was a return value, then make sure that it matches with the function's type
+        elif return_value != DEFAULT:
+            if last_letter == 'i' and (not isinstance(return_value, int) or isinstance(return_value, bool)):
+                super().error(ErrorType.TYPE_ERROR, "Return type of function is not an int")
+            elif last_letter == 's' and not isinstance(return_value, str):
+                super().error(ErrorType.TYPE_ERROR, "Return type of function is not a str")
+            elif last_letter == 'b' and not isinstance(return_value, bool):
+                super().error(ErrorType.TYPE_ERROR, "Return type of function is not a bool")
+            elif last_letter == 'o' and not isinstance(return_value, dict):
+                super().error(ErrorType.TYPE_ERROR, "Return type of function is not an object")
+            elif last_letter == 'v' and return_value != VOID:
+                super().error(ErrorType.TYPE_ERROR, "Return type of function is not a void")
+            elif function_name == "main":
+                super().error(ErrorType.TYPE_ERROR, "Main function should not have a return value")
+       
 
         
             
@@ -655,6 +704,18 @@ class Interpreter(InterpreterBase):
 
         for scope in reversed(variable_map):
             if var_name in scope:
+
+                last_letter = var_name[-1]
+
+                if last_letter == 'i' and (not isinstance(value, int) or isinstance(value, bool)):
+                    super().error(ErrorType.TYPE_ERROR, "Can't assign non-int value to an int variable")
+                elif last_letter == 's' and not isinstance(value, str):
+                    super().error(ErrorType.TYPE_ERROR, "Can't assign non-str value to a str variable")
+                elif last_letter == 'b' and not isinstance(value, bool):
+                    super().error(ErrorType.TYPE_ERROR, "Can't assign non-bool value to a bool variable")
+                elif last_letter == 'o' and not isinstance(value, dict):
+                    super().error(ErrorType.TYPE_ERROR, "Can't assign non-object value to an object variable")
+
                 scope[var_name] = value
                 return True
             
@@ -670,11 +731,15 @@ class Interpreter(InterpreterBase):
             string_part = self.evaluate_expression(i, variable_map)
 
             if (string_part is NIL):
-                return NIL
+                print_string += "None"
+
+            elif (string_part is VOID):
+                super().error(ErrorType.NAME_ERROR, "No inputi() function found that takes > 1 parameter")
 
             # if it's a bool (stored as True or False in python), we want to print it out in lowercase as true or false
-            if (isinstance(string_part, bool)): 
+            elif (isinstance(string_part, bool)): 
                 print_string += str(string_part).lower()
+
 
             # otherwise, just print out the normal string version
             else:
@@ -772,53 +837,14 @@ class Interpreter(InterpreterBase):
 
 if __name__ == "__main__":
     program = """
-def getValuei() {
-  return 100;
-}
-
-def getValuei(ai) {
-  return ai + 50;
-}
-
-def getValuei(ab) {
-  if (ab) {
-    return 200;
-  } else {
-    return 300;
-  }
-}
-
-def getValuei(ao, bs) {
-  return 400;
-}
-
-def getValuei(as, bi) {
-  return bi + 10;
-}
-
 def main() {
-  var resulti;
-  
-  resulti = getValuei();
-  print(resulti);
-  
-  resulti = getValuei(25);
-  print(resulti);
-  
-  resulti = getValuei(true);
-  print(resulti);
-  
-  resulti = getValuei(false);
-  print(resulti);
-  
-  var o;
-  o = @;
-  resulti = getValuei(o, "test");
-  print(resulti);
-  
-  resulti = getValuei("hello", 90);
-  print(resulti);
+    var i;
+    print(i);
 }
+def foov(i, ii) {
+  print(i == ii);
+}
+
             """
     interpreter = Interpreter()
     interpreter.run(program)
