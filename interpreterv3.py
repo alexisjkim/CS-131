@@ -262,7 +262,7 @@ class Interpreter(InterpreterBase):
             if current_object == None:
                 super().error(ErrorType.NAME_ERROR, "Object variable doesn't exist")
 
-            if current_object.dict == NIL:
+            if current_object == NIL:
                 super().error(ErrorType.FAULT_ERROR, "Faulty access through uninitialized object")
 
             if not isinstance(current_object, Object):
@@ -274,8 +274,6 @@ class Interpreter(InterpreterBase):
 
                 if not isinstance(current_object, Object):
                     super().error(ErrorType.TYPE_ERROR, "Variable is not of type object")
-
-                # print("current object: ", current_object)
 
                 # if the current level is NIL or not an object, but it should be an object because we still have more nesting to go, then error
                 if current_object.dict == NIL:
@@ -305,11 +303,11 @@ class Interpreter(InterpreterBase):
             # ex. o.io.nested1o.nested2o = nested2o;
             if nested:
 
-                if (current_object.dict == NIL):
+                if (current_object == NIL):
                     super().error(ErrorType.FAULT_ERROR, "Faulty access through uninitialized object")
 
                 if (new_value == NIL):
-                    current_object.dict = NIL
+                    current_object = NIL
                 else:
                     current_object.dict[var_name] = new_value
 
@@ -323,7 +321,7 @@ class Interpreter(InterpreterBase):
         # ex. o.io.nested1o.nested2o.xi = 5;
         if nested:
 
-            if (current_object.dict == NIL):
+            if current_object == NIL:
                 super().error(ErrorType.FAULT_ERROR, "Faulty object access")
             current_object.dict[var_name] = new_value
 
@@ -875,18 +873,13 @@ class Interpreter(InterpreterBase):
 
 if __name__ == "__main__":
     program = """
-def foov(o) {
-    o.oo = @;
-}
 def main() {
   var o;
-  o = @;
-  o.oo = @;
-  o.oo.i = 10;
-  foov(o);
-  print(o.oo.i);
+  var oo;
+  oo = o;
+  o.i = 10;
+  print(oo.i);
 }
-
             """
     interpreter = Interpreter()
     interpreter.run(program)
