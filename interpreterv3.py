@@ -254,40 +254,6 @@ class Interpreter(InterpreterBase):
         if len(split_name) > 1:
             nested = True
 
-        current_object = None # if we are using nested assignment then we will look in here
-        # if there is some nested object business going on, i.e. assignment with the dot operator
-        if nested:
-            current_object = self.get_variable(split_name[0], variable_map)
-
-            if current_object == None:
-                super().error(ErrorType.NAME_ERROR, "Object variable doesn't exist")
-
-            if current_object == NIL:
-                super().error(ErrorType.FAULT_ERROR, "Faulty access through uninitialized object")
-
-            if not isinstance(current_object, Object):
-                super().error(ErrorType.TYPE_ERROR, "Variable is not of type object")
-
-
-            # go through each nested scope. at the end of this for loop, current_object = the final object in the assignment
-            for i in range(1, len(split_name)-1):
-
-                if not isinstance(current_object, Object):
-                    super().error(ErrorType.TYPE_ERROR, "Variable is not of type object")
-
-                # if the current level is NIL or not an object, but it should be an object because we still have more nesting to go, then error
-                if current_object.dict == NIL:
-                    super().error(ErrorType.FAULT_ERROR, "Faulty access through uninitialized object")
-
-                # if the current level is an object, but it doesn't contain split_name[i] as a key when it should, then error
-                if split_name[i] not in current_object.dict:
-                    super().error(ErrorType.NAME_ERROR, "Object path doesn't exist")
-
-                if not isinstance(current_object.dict[split_name[i]], Object):
-                    super().error(ErrorType.TYPE_ERROR, "Can't treat non-object variable like an Object")
-
-                current_object = current_object.dict[split_name[i]]
-
         last_letter = var_name[-1]
         if last_letter == 'i' and (not isinstance(new_value, int) or isinstance(new_value, bool)):
             super().error(ErrorType.TYPE_ERROR, "Not allowed to assign non-int value to int variable")
@@ -300,35 +266,51 @@ class Interpreter(InterpreterBase):
 
         if last_letter == 'o':
 
-            # ex. o.io.nested1o.nested2o = nested2o;
-            if nested:
-
-                if (current_object == NIL):
-                    super().error(ErrorType.FAULT_ERROR, "Faulty access through uninitialized object")
-
-                if (new_value == NIL):
-                    current_object = NIL
-                else:
-                    current_object.dict[var_name] = new_value
-
-            # ex. io = @;
-            else:
+            if len(split_name) == 1:
                 for scope in reversed(variable_map):
                     if var_name in scope:
-                        scope[var_name] = new_value
+
+                        if new_value == NIL:
+                            scope[var_name] = NIL
+                        if scope[var_name] == NIL:
+                            scope[var_name] = new_value
+                        else:
+                            scope[var_name] = new_value
+
+                        return
+                super().error(ErrorType.NAME_ERROR, "Object name not found")
+                
+
+            current_object = self.get_object(split_name[0:-1], variable_map)
+
+            if (current_object == NIL):
+                super().error(ErrorType.FAULT_ERROR, "Faulty access through uninitialized object")
+
+            if (new_value == NIL):
+                current_object = NIL
+                return
+            
+            current_object.dict[var_name] = new_value
             return
 
-        # ex. o.io.nested1o.nested2o.xi = 5;
-        if nested:
-
-            if current_object == NIL:
-                super().error(ErrorType.FAULT_ERROR, "Faulty object access")
-            current_object.dict[var_name] = new_value
-
-        # ex. i = 5;
+        # non-object types
         else:
+
+            if nested:
+                current_object = self.get_object(split_name[0:-1], variable_map) # path but without the last one
+                if current_object == NIL:
+                    super().error(ErrorType.FAULT_ERROR, "Faulty object access")
+
+                # if var_name not in current_object.dict:
+                #     super().error(ErrorType.NAME_ERROR, "Item not in object")
+                current_object.dict[var_name] = new_value
+                return
             
-            self.set_variable(var_name, new_value, variable_map)
+            else:
+                self.set_variable(var_name, new_value, variable_map)
+                return
+
+
 
 
     # if it's a function call, call that function and return its value
@@ -638,7 +620,7 @@ class Interpreter(InterpreterBase):
                 super().error(ErrorType.TYPE_ERROR, "Return type of function is not a str")
             elif last_letter == 'b' and not isinstance(return_value, bool):
                 super().error(ErrorType.TYPE_ERROR, "Return type of function is not a bool")
-            elif last_letter == 'o' and not isinstance(return_value, Object):
+            elif last_letter == 'o' and not isinstance(return_value, Object) and return_value is not NIL:
                 super().error(ErrorType.TYPE_ERROR, "Return type of function is not an object")
             elif last_letter == 'v' and return_value != VOID:
                 super().error(ErrorType.TYPE_ERROR, "Return type of function is not a void")
@@ -715,10 +697,18 @@ class Interpreter(InterpreterBase):
         # load any pass by reference parameters back into their variables
         for key, value in reference_args.items():
             new_value = self.get_variable(value, new_variable_map)
-            set_variable_result = self.set_variable(key, new_value, variable_map)
+            
+            split_name = key.split(".")
 
-            if set_variable_result != True:
-                super().error(ErrorType.NAME_ERROR, "Can't find a variable with this name")
+            
+            if len(split_name) == 1:
+                set_variable_result = self.set_variable(key, new_value, variable_map)
+                if set_variable_result != True:
+                    super().error(ErrorType.NAME_ERROR, "Can't find a variable with this name")
+
+            else:
+                current_object = self.get_object(split_name[0:-1], variable_map)
+                current_object.dict[split_name[-1]] = new_value
 
         return return_value
 
@@ -756,6 +746,39 @@ class Interpreter(InterpreterBase):
                 return True
             
         return None
+    
+
+    # given a nested object path (given as a list) and a variable map, return the last object
+    # every element in var_name must be an object name
+    # ex. var_name = ["io", "nested1o", "nested2o"]. then the Object for nested2o in the variable_map will be returned.
+    def get_object(self, split_name, variable_map):
+
+        current_object = self.get_variable(split_name[0], variable_map)
+
+        if current_object == None:
+            super().error(ErrorType.NAME_ERROR, "Object variable doesn't exist")
+
+        # go through each nested scope. at the end of this for loop, current_object = the final object in the assignment
+        for i in range(1, len(split_name)):
+
+            if not isinstance(current_object, Object):
+                super().error(ErrorType.TYPE_ERROR, "Variable is not of type object")
+
+            # if the current level is NIL or not an object, but it should be an object because we still have more nesting to go, then error
+            if current_object.dict == NIL:
+                super().error(ErrorType.FAULT_ERROR, "Faulty access through uninitialized object")
+
+            # if the current level is an object, but it doesn't contain split_name[i] as a key when it should, then error
+            if split_name[i] not in current_object.dict:
+                super().error(ErrorType.NAME_ERROR, "Object path doesn't exist")
+
+            if not isinstance(current_object.dict[split_name[i]], Object):
+                super().error(ErrorType.TYPE_ERROR, "Can't treat non-object variable like an Object")
+
+            current_object = current_object.dict[split_name[i]]
+
+        return current_object
+    
 
 
     def custom_function_print(self, print_node, variable_map):
@@ -873,12 +896,14 @@ class Interpreter(InterpreterBase):
 
 if __name__ == "__main__":
     program = """
+def foo() {
+  var xo;
+  return xo;
+}
+
 def main() {
   var o;
-  var oo;
-  oo = o;
-  o.i = 10;
-  print(oo.i);
+  o = foo();
 }
             """
     interpreter = Interpreter()
