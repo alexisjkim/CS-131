@@ -7,7 +7,7 @@ DEFAULT = object() # what run_statement() runs for an empty return statement ret
 
 class Object:
     def __init__(self):
-        self.dict = NIL
+        self.dict = {}
 
     def set_empty(self):
         self.dict = {}
@@ -206,7 +206,6 @@ class Interpreter(InterpreterBase):
         elif last_letter == 'b':
             variable_map[0][var_name] = False
         elif last_letter == 'o':
-            # o = Object()
             variable_map[0][var_name] = NIL
 
 
@@ -231,7 +230,6 @@ class Interpreter(InterpreterBase):
         elif last_letter == 'b':
             variable_map[-1][var_name] = False
         elif last_letter == 'o':
-            # o = Object()
             variable_map[-1][var_name] = NIL
 
 
@@ -327,7 +325,7 @@ class Interpreter(InterpreterBase):
         if condition_answer:
             for statement in statement_node.get("statements"):
                 return_value = self.run_statement(statement, variable_map)
-                if not return_value is None:
+                if return_value is not None:
                     return return_value
 
         else:
@@ -397,7 +395,6 @@ class Interpreter(InterpreterBase):
         
         elif elem_type == "@":
             o = Object()
-            o.set_empty()
             return o
     
         elif elem_type == "nil":
@@ -882,12 +879,16 @@ class Interpreter(InterpreterBase):
 
 if __name__ == "__main__":
     program = """
+def bari() {
+    return 2;
+}
+
+def fooi(xi) {
+    return xi + 3;
+}
+
 def main() {
-  var xo;
-  var yo;
-  xo = @;
-  xo.yo = yo;
-  print(xo.yo.i);
+    print(fooi(bari()));
 }
             """
     interpreter = Interpreter()
