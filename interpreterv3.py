@@ -191,7 +191,7 @@ class Interpreter(InterpreterBase):
         # if variable name doesn't end with one of the valid types, then error
         last_letter = var_name[-1]
         if (last_letter != 'i' and last_letter != 's' and last_letter != 'b' and last_letter != 'o'):
-            super().error(ErrorType.NAME_ERROR, "Variable name does not end with a valid type character")
+            super().error(ErrorType.TYPE_ERROR, "Variable name does not end with a valid type character")
 
 
         # if the variable name already exists, return error
@@ -207,6 +207,8 @@ class Interpreter(InterpreterBase):
             variable_map[0][var_name] = False
         elif last_letter == 'o':
             variable_map[0][var_name] = NIL
+        else:
+            super().error(ErrorType.TYPE_ERROR, "Variable name does not have valid type")
 
 
     # run a bvardef statement
@@ -216,7 +218,7 @@ class Interpreter(InterpreterBase):
         # if variable name doesn't end with one of the valid types, then error
         last_letter = var_name[-1]
         if (last_letter != 'i' and last_letter != 's' and last_letter != 'b' and last_letter != 'o'):
-            super().error(ErrorType.NAME_ERROR, "Variable name does not end with a valid type character")
+            super().error(ErrorType.TYPE_ERROR, "Variable name does not end with a valid type character")
 
         # if the variable name already exists, return error
         if self.get_variable(var_name, variable_map) != None:
@@ -231,7 +233,6 @@ class Interpreter(InterpreterBase):
             variable_map[-1][var_name] = False
         elif last_letter == 'o':
             variable_map[-1][var_name] = NIL
-
 
 
     # if it's an assignment statement, update variable map with new value
