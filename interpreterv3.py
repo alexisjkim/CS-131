@@ -287,7 +287,7 @@ class Interpreter(InterpreterBase):
                 super().error(ErrorType.FAULT_ERROR, "Faulty access through uninitialized object")
 
             if (new_value == NIL):
-                current_object = NIL
+                current_object.dict[var_name] = NIL
                 return
             
             current_object.dict[var_name] = new_value
@@ -502,7 +502,6 @@ class Interpreter(InterpreterBase):
 
             if type(op1) != type(op2):
                 return True
-                #super().error(ErrorType.TYPE_ERROR, "!= operands do not have the same types") 
 
             return op1 != op2
         
@@ -535,7 +534,7 @@ class Interpreter(InterpreterBase):
 
     # return the value of this variable
     def evaluate_expression_qname(self, var_name, variable_map):
-      
+        
         # split the variable name by . to check if it's a nested object assignment
         split_name = var_name.split(".")
         
@@ -549,32 +548,10 @@ class Interpreter(InterpreterBase):
 
         # nested variable
         else:
-            current_object = self.get_variable(split_name[0], variable_map)
+            
+            current_object = self.get_object(split_name[0:-1], variable_map)
 
-            if current_object == None:
-                super().error(ErrorType.NAME_ERROR, "Object variable doesn't exist")
-
-            if current_object == NIL:
-                super().error(ErrorType.FAULT_ERROR, "Faulty access through uninitialized object")
-
-            # go through each nested scope. at the end of this for loop, current_object = the final object in the assignment
-            for i in range(1, len(split_name)-1):
-                # print("current object: ", current_object)
-
-                # if the current level is NIL or not an object, but it should be an object because we still have more nesting to go, then error
-                if current_object == NIL:
-                    super().error(ErrorType.FAULT_ERROR, "Object path doesn't exist")
-
-                # if the current level is an object, but it doesn't contain split_name[i] as a key when it should, then error
-                if split_name[i] not in current_object.dict:
-                    super().error(ErrorType.FAULT_ERROR, "Object path doesn't exist")
-
-                if not isinstance(current_object.dict[split_name[i]], Object):
-                    super().error(ErrorType.NAME_ERROR, "Object path doesn't exist")
-
-                current_object = current_object.dict[split_name[i]]
-
-            if (current_object == NIL):
+            if (current_object == NIL) or (current_object.dict == NIL):
                 super().error(ErrorType.FAULT_ERROR, "Faulty reference of nil object")
 
             if split_name[-1] not in current_object.dict:
@@ -758,24 +735,33 @@ class Interpreter(InterpreterBase):
         if current_object == None:
             super().error(ErrorType.NAME_ERROR, "Object variable doesn't exist")
 
+
         # go through each nested scope. at the end of this for loop, current_object = the final object in the assignment
         for i in range(1, len(split_name)):
+
+            # if the current level is NIL or not an object, but it should be an object because we still have more nesting to go, then error
+            if current_object == NIL:
+                super().error(ErrorType.FAULT_ERROR, "Faulty access through uninitialized object")
 
             if not isinstance(current_object, Object):
                 super().error(ErrorType.TYPE_ERROR, "Variable is not of type object")
 
-            # if the current level is NIL or not an object, but it should be an object because we still have more nesting to go, then error
-            if current_object.dict == NIL:
-                super().error(ErrorType.FAULT_ERROR, "Faulty access through uninitialized object")
 
             # if the current level is an object, but it doesn't contain split_name[i] as a key when it should, then error
             if split_name[i] not in current_object.dict:
                 super().error(ErrorType.NAME_ERROR, "Object path doesn't exist")
 
-            if not isinstance(current_object.dict[split_name[i]], Object):
-                super().error(ErrorType.TYPE_ERROR, "Can't treat non-object variable like an Object")
-
             current_object = current_object.dict[split_name[i]]
+
+            if not isinstance(current_object, Object) and current_object is not NIL:
+                super().error(ErrorType.TYPE_ERROR, "Can't access a member on a non-object base")
+
+
+        if current_object == NIL:
+                super().error(ErrorType.FAULT_ERROR, "Faulty access through uninitialized object")
+
+        if not isinstance(current_object, Object):
+            super().error(ErrorType.TYPE_ERROR, "Variable is not of type object")
 
         return current_object
     
@@ -854,7 +840,7 @@ class Interpreter(InterpreterBase):
                 return 1
             else:
                 return 0
-        elif isinstance(value, Object):  
+        elif isinstance(value, Object) or value is NIL:  
             super().error(ErrorType.TYPE_ERROR, "Invalid conversion of object to int")
 
 
@@ -869,7 +855,7 @@ class Interpreter(InterpreterBase):
             return str(value)
         elif value_type == bool:
             return str(value).lower()
-        elif isinstance(value, Object):
+        elif isinstance(value, Object) or value is NIL:
             super().error(ErrorType.TYPE_ERROR, "Invalid conversion of object to str")
 
     def custom_function_bool(self, convert_node, variable_map):
@@ -889,21 +875,19 @@ class Interpreter(InterpreterBase):
                 return False
             else:
                 return True
-        elif isinstance(value, Object):    
+        elif isinstance(value, Object) or value is NIL:    
             super().error(ErrorType.TYPE_ERROR, "Invalid conversion of object to bool")
             
     
 
 if __name__ == "__main__":
     program = """
-def foo() {
-  var xo;
-  return xo;
-}
-
 def main() {
-  var o;
-  o = foo();
+  var xo;
+  var yo;
+  xo = @;
+  xo.yo = yo;
+  print(xo.yo.i);
 }
             """
     interpreter = Interpreter()
