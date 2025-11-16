@@ -173,9 +173,9 @@ class Interpreter(InterpreterBase):
 
         # while statement case
         elif elem_type == "while":
-            variable_map.append({}) # local scope for if statement
+            
             return_value = self.run_statement_while(statement_node, variable_map)
-            variable_map.pop() # remove that local scope
+
             return return_value
 
         # return statement case
@@ -300,8 +300,6 @@ class Interpreter(InterpreterBase):
                 if current_object == NIL:
                     super().error(ErrorType.FAULT_ERROR, "Faulty object access")
 
-                # if var_name not in current_object.dict:
-                #     super().error(ErrorType.NAME_ERROR, "Item not in object")
                 current_object.dict[var_name] = new_value
                 return
             
@@ -349,12 +347,17 @@ class Interpreter(InterpreterBase):
             super().error(ErrorType.TYPE_ERROR, "condition for while statement is not a bool")
 
         while condition_answer:
+
+            variable_map.append({}) # create a local scope
+
             for statement in statement_node.dict["statements"]:
                 return_value = self.run_statement(statement, variable_map)
                 if return_value is not None and statement.elem_type != "fcall":
                     return return_value
 
             condition_answer = self.evaluate_expression(statement_node.dict["condition"], variable_map)
+
+            variable_map.pop() # remove that local scope
 
         return None
 
@@ -883,13 +886,19 @@ class Interpreter(InterpreterBase):
 if __name__ == "__main__":
     program = """
 def fooi() {
-    if (true) {
-        if (true) {
-            return 10;
+    var i;
+    i = 0;
+    while (i < 2) {
+      bvar xi;
+      xi = 0;
+      while (xi < 5) {
+        xi = xi + 1;
+        if (xi == 4 && i == 1) {
+            return xi;
         }
-        return 20;
+      }
+      i = i + 1;
     }
-    return 30;
 }
 
 def main() {
