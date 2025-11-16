@@ -324,13 +324,13 @@ class Interpreter(InterpreterBase):
         if type(condition_answer) != bool:
             super().error(ErrorType.TYPE_ERROR, "condition for if statement is not a bool")
         if condition_answer:
-            for statement in statement_node.get("statements"):
+            for statement in statement_node.dict["statements"]:
                 return_value = self.run_statement(statement, variable_map)
-                if return_value is not None:
+                if return_value is not None and statement.elem_type != "fcall":
                     return return_value
 
         else:
-            if statement_node.dict["else_statements"] == None:
+            if statement_node.dict["else_statements"] is None:
                 return None
 
             for statement in statement_node.dict["else_statements"]:
@@ -351,7 +351,7 @@ class Interpreter(InterpreterBase):
         while condition_answer:
             for statement in statement_node.dict["statements"]:
                 return_value = self.run_statement(statement, variable_map)
-                if return_value is not None:
+                if return_value is not None and statement.elem_type != "fcall":
                     return return_value
 
             condition_answer = self.evaluate_expression(statement_node.dict["condition"], variable_map)
@@ -365,6 +365,8 @@ class Interpreter(InterpreterBase):
             return DEFAULT # this tells run_function() that there was a return value, so return the default
 
         return_value = self.evaluate_expression(statement_node.dict["expression"], variable_map)
+        if (return_value is None):
+            return DEFAULT
         return return_value
 
 
@@ -568,14 +570,14 @@ class Interpreter(InterpreterBase):
             if return_value is not None:
                 break
 
-        if return_value == None:
+        if return_value is None:
             return_value = DEFAULT
 
         function_name = function_node.dict["name"]
         last_letter = function_name[-1]
 
          # if there was no return value, then set the return value to the default for that type
-        if return_value == DEFAULT:
+        if return_value is DEFAULT:
             if last_letter == 'i':
                 return_value = 0
             elif last_letter == 's':
@@ -640,7 +642,7 @@ class Interpreter(InterpreterBase):
         arg_values = []
         for arg in expression_node.dict["args"]:
             arg_value = self.evaluate_expression(arg, variable_map)
-            if (arg_value == VOID):
+            if (arg_value is VOID):
                 super().error(ErrorType.TYPE_ERROR, "Can't use void as a parameter")
             arg_values.append(arg_value)
 
@@ -730,7 +732,7 @@ class Interpreter(InterpreterBase):
 
         current_object = self.get_variable(split_name[0], variable_map)
 
-        if current_object == None:
+        if current_object is None:
             super().error(ErrorType.NAME_ERROR, "Object variable doesn't exist")
 
 
@@ -838,7 +840,7 @@ class Interpreter(InterpreterBase):
                 return 1
             else:
                 return 0
-        elif isinstance(value, Object) or value is NIL:  
+        elif isinstance(value, Object) or value is NIL or value is VOID:  
             super().error(ErrorType.TYPE_ERROR, "Invalid conversion of object to int")
 
 
@@ -853,7 +855,7 @@ class Interpreter(InterpreterBase):
             return str(value)
         elif value_type == bool:
             return str(value).lower()
-        elif isinstance(value, Object) or value is NIL:
+        elif isinstance(value, Object) or value is NIL or value is VOID:
             super().error(ErrorType.TYPE_ERROR, "Invalid conversion of object to str")
 
     def custom_function_bool(self, convert_node, variable_map):
@@ -873,23 +875,25 @@ class Interpreter(InterpreterBase):
                 return False
             else:
                 return True
-        elif isinstance(value, Object) or value is NIL:    
+        elif isinstance(value, Object) or value is NIL or value is VOID:    
             super().error(ErrorType.TYPE_ERROR, "Invalid conversion of object to bool")
             
     
 
 if __name__ == "__main__":
     program = """
-def bari() {
-    return 2;
-}
-
-def fooi(xi) {
-    return xi + 3;
+def fooi() {
+    if (true) {
+        if (true) {
+            return 10;
+        }
+        return 20;
+    }
+    return 30;
 }
 
 def main() {
-    print(fooi(bari()));
+    print(fooi());
 }
             """
     interpreter = Interpreter()
