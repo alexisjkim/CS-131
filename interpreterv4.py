@@ -8,15 +8,31 @@ DEFAULT = object() # what run_statement() runs for an empty return statement ret
 class Object:
     def __init__(self):
         self.dict = {}
-
-    def set_empty(self):
-        self.dict = {}
     
     def __repr__(self):
         if (self.dict == NIL):
             return "NIL"
         else:
             return str(self.dict)
+        
+
+class Interface:
+    def __init__(self):
+        self.fields = []
+
+
+    def __repr__(self):
+        if (self.dict == NIL):
+            return "NIL"
+        else:
+            return str(self.dict)
+
+
+class Function:
+    def __init__(self, node):
+        self.node = node
+
+    
 
 
 class Interpreter(InterpreterBase):
@@ -37,6 +53,9 @@ class Interpreter(InterpreterBase):
         # check that all functions have valid parameter types
         self.check_functions_validity(self.ast)
 
+        # check that all interfaces are valid
+        self.check_interfaces_validity(self.ast)
+
         # get main function
         main_node = self.get_main_from_program(self.ast)
 
@@ -54,7 +73,7 @@ class Interpreter(InterpreterBase):
         super().error(ErrorType.NAME_ERROR, "No main() function was found")
 
     # called once at the start of running; makes sure that:
-    # no two functions have the same name + type signature
+    # no two functions have the same name + type signature (note: all interfaces are treated as 'o' type for parameters)
     # every function's name ends with a valid type letter
     # every function parameter ends with a type character ('i', 's', 'b', 'o') 
     def check_functions_validity(self, program_node):
@@ -64,13 +83,13 @@ class Interpreter(InterpreterBase):
             function_name = node.dict["name"]
             function_type = function_name[-1]
 
-            if (function_name != "main" and function_type != 'i' and function_type != 's' and function_type != 'b' and function_type != 'o' and function_type != 'v'):
+            if (function_name != "main" and function_type != 'i' and function_type != 's' and function_type != 'b' and function_type != 'o' and function_type != 'v' and function_type != 'f' and not function_type.isupper()):
                 super().error(ErrorType.TYPE_ERROR, "Function name does not have a valid type")
 
             for arg in node.dict["args"]:
                 last_letter = arg.dict["name"][-1]
 
-                if last_letter != 'i' and last_letter != 's' and last_letter != 'b' and last_letter != 'o':
+                if last_letter != 'i' and last_letter != 's' and last_letter != 'b' and last_letter != 'o' and last_letter != 'f' and not last_letter.isupper():
                     super().error(ErrorType.TYPE_ERROR, "Function parameter does not have a valid type")
 
             
@@ -90,11 +109,60 @@ class Interpreter(InterpreterBase):
                     for k in range(0, len(node1.dict["args"])):
                         type1 = node1.dict["args"][k].dict["name"][-1]
                         type2 = node2.dict["args"][k].dict["name"][-1]
+
+                        # if either of the parameters are interface type, convert them to Object type for comparison
+                        if type1.isupper():
+                            type1 = 'o'
+                        if type2.isupper():
+                            type2 = 'o'
+
                         if type1 != type2:
                             same_signatures = False
 
                     if same_signatures:
                         super().error(ErrorType.NAME_ERROR, "Two functions have the same name and signature")
+
+
+    # called once at the start of running
+    # checks that interfaces all have valid names (i.e. a single uppercase letter)
+    # checks that no interface name is used twice
+    # checks that no interface has two fields with the same name                    
+    def check_interfaces_validity(self, program_node):
+
+        # if no interfaces, then just return
+        if "interfaces" not in program_node.dict:
+            return
+
+        for i in range(0, len(program_node.dict["interfaces"])):
+
+            node1 = program_node.dict["interfaces"][i]
+            node1_name = node1.dict["name"]
+
+            # check that node1 has a valid name (single uppercase letter)
+            if len(node1_name) != 1 or not node1_name[0].isupper():
+                super().error(ErrorType.NAME_ERROR, "interface does not have a valid name")
+
+            # check that node1 doesn't have two fields with the same name
+            for i in range(0, len(node1.dict["fields"])):
+                field1 = node1.dict["fields"][i]
+                for j in range(i+1, len(node1.dict["fields"])):
+                    field2 = node1.dict["fields"][j]
+
+                    if field1.dict["name"] == field2.dict["name"]:
+                        super().error(ErrorType.NAME_ERROR, "interface has two fields with the same name")
+
+
+            for j in range(i+1, len(program_node.dict["interfaces"])):
+                node2 = program_node.dict["interfaces"][j]
+                node2_name = node2.dict["name"]
+
+                # check that no interface name is used twice
+                if node1_name == node2_name:
+                    super().error(ErrorType.NAME_ERROR, "cannot have two interfaces with the same name")
+
+                           
+
+
 
 
     # given a program node, go through its list of functions to get a function with a certain name
@@ -190,7 +258,7 @@ class Interpreter(InterpreterBase):
 
         # if variable name doesn't end with one of the valid types, then error
         last_letter = var_name[-1]
-        if (last_letter != 'i' and last_letter != 's' and last_letter != 'b' and last_letter != 'o'):
+        if (last_letter != 'i' and last_letter != 's' and last_letter != 'b' and last_letter != 'o' and last_letter != 'f' and not last_letter.isupper()):
             super().error(ErrorType.TYPE_ERROR, "Variable name does not end with a valid type character")
 
 
@@ -207,6 +275,8 @@ class Interpreter(InterpreterBase):
             variable_map[0][var_name] = False
         elif last_letter == 'o':
             variable_map[0][var_name] = NIL
+        elif last_letter == 'f' or last_letter.isupper():
+            variable_map[0][var_name] = NIL
         else:
             super().error(ErrorType.TYPE_ERROR, "Variable name does not have valid type")
 
@@ -217,7 +287,7 @@ class Interpreter(InterpreterBase):
 
         # if variable name doesn't end with one of the valid types, then error
         last_letter = var_name[-1]
-        if (last_letter != 'i' and last_letter != 's' and last_letter != 'b' and last_letter != 'o'):
+        if (last_letter != 'i' and last_letter != 's' and last_letter != 'b' and last_letter != 'o' and last_letter != 'f' and not last_letter.isupper()):
             super().error(ErrorType.TYPE_ERROR, "Variable name does not end with a valid type character")
 
         # if the variable name already exists, return error
@@ -232,6 +302,8 @@ class Interpreter(InterpreterBase):
         elif last_letter == 'b':
             variable_map[-1][var_name] = False
         elif last_letter == 'o':
+            variable_map[-1][var_name] = NIL
+        elif last_letter == 'f' or last_letter.isupper():
             variable_map[-1][var_name] = NIL
 
 
@@ -262,6 +334,11 @@ class Interpreter(InterpreterBase):
             super().error(ErrorType.TYPE_ERROR, "Not allowed to assign non-bool value to bool variable")
         elif last_letter == 'o' and not isinstance(new_value, Object) and new_value is not NIL:
             super().error(ErrorType.TYPE_ERROR, "Not allowed to assign non-Object value to Object variable")
+        elif last_letter == 'f' and not isinstance(new_value, Function) and new_value is not NIL:
+            super().error(ErrorType.TYPE_ERROR, "Not allowed to assign non-function value to function variable")
+        elif last_letter.isupper() and not self.is_interface_instance(last_letter, new_value):
+            super().error(ErrorType.TYPE_ERROR, f"Not allowed to assign a value that is not of interface {last_letter}")
+
 
         if last_letter == 'o':
 
@@ -591,6 +668,8 @@ class Interpreter(InterpreterBase):
                 return_value = NIL
             elif last_letter == 'v' or function_name == "main":
                 return_value = VOID
+            elif last_letter == 'f' or last_letter.isupper():
+                return_value = NIL
 
         # if there was a return value, then make sure that it matches with the function's type
         elif return_value != DEFAULT:
@@ -768,6 +847,26 @@ class Interpreter(InterpreterBase):
 
         return current_object
     
+    def get_interface_node(self, interface_name):
+
+        # if there are no interfaces in the program node, then this interface also doesn't exist
+        if "interfaces" not in self.ast.dict:
+            super().error(ErrorType.NAME_ERROR, f"Interface with name{interface_name} not declared")  
+
+        for node in self.ast.dict["interfaces"]:
+            if node.dict["name"] == interface_name:
+                return node
+
+        # couldn't find an interface with that name, so error
+        super().error(ErrorType.NAME_ERROR, f"Interface with name{interface_name} not declared")  
+        
+
+    def is_interface_instance(self, interface_name, value):
+        
+        # get the interface node
+        node = self.get_interface_node(interface_name)
+
+
 
 
     def custom_function_print(self, print_node, variable_map):
@@ -885,24 +984,12 @@ class Interpreter(InterpreterBase):
 
 if __name__ == "__main__":
     program = """
-def fooi() {
-    var i;
-    i = 0;
-    while (i < 2) {
-      bvar xi;
-      xi = 0;
-      while (xi < 5) {
-        xi = xi + 1;
-        if (xi == 4 && i == 1) {
-            return xi;
-        }
-      }
-      i = i + 1;
-    }
+interface A {
+    fooi;
+    fooi;
 }
-
 def main() {
-    print(fooi());
+  print("hi");
 }
             """
     interpreter = Interpreter()
