@@ -715,9 +715,7 @@ class Interpreter(InterpreterBase):
         
         elif function_name == "inputs":
             return self.custom_function_inputs(expression_node, variable_map)
-
-
-
+        
 
         '''
 
@@ -731,6 +729,22 @@ class Interpreter(InterpreterBase):
         after run_function(), updated values for the parameters will be reflected in new_variable_map. using reference_args, update the caller's variable_map with these values.
         
         '''
+
+        # first, check if it's a function that's inside an object, and if so, change function name to the appropriate function
+        split_name = function_name.split(".")
+        if len(split_name) != 1:
+            
+            current_object = self.get_object(split_name[0:-1], variable_map)
+
+            if (current_object == NIL) or (current_object.dict == NIL):
+                super().error(ErrorType.FAULT_ERROR, "Faulty reference of nil object")
+
+            if split_name[-1] not in current_object.dict:
+                super().error(ErrorType.NAME_ERROR, "Object path doesn't exist")
+
+            function_name = current_object.dict[split_name[-1]].node.dict["name"]
+
+
 
         arg_values = []
         for arg in expression_node.dict["args"]:
@@ -1003,13 +1017,60 @@ class Interpreter(InterpreterBase):
 
 if __name__ == "__main__":
     program = """
+def addi(xi, yi) {
+  return xi + yi;
+}
+
+def multiplyi(xi, yi) {
+  return xi * yi;
+}
+
+def squarei(xi) {
+  return xi * xi;
+}
+
+def printMessagev(messages) {
+  print(messages);
+}
+
 def main() {
-  if (true) {
-    bvar i;
-    i = 5;
-    var i;  /* This should work since different scope */
-    print(i);
-  }
+  var ob1o;
+  var ob2o;
+  var result1i;
+  var result2i;
+  var result3i;
+  
+  ob1o = @;
+  ob2o = @;
+  
+  ob2o.addFuncf = addi;
+  ob2o.mulFuncf = multiplyi;
+  ob2o.squareFuncf = squarei;
+  ob2o.printFuncf = printMessagev;
+  
+  ob1o.ob2o = ob2o;
+  
+  result1i = ob1o.ob2o.addFuncf(10, 5);
+  print(result1i);
+  
+  result2i = ob1o.ob2o.mulFuncf(7, 3);
+  print(result2i);
+  
+  result3i = ob1o.ob2o.squareFuncf(10);
+  print(result3i);
+  
+  ob1o.ob2o.printFuncf("Hello from nested object function!");
+ 
+  result1i = ob1o.ob2o.addFuncf(20, 30);
+  print(result1i);
+  
+  result2i = ob1o.ob2o.mulFuncf(4, 8);
+  print(result2i);
+  
+  result3i = ob1o.ob2o.squareFuncf(6);
+  print(result3i);
+  
+  ob1o.ob2o.printFuncf("Another message from nested object function!");
 }
             """
     interpreter = Interpreter()
