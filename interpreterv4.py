@@ -471,6 +471,10 @@ class Interpreter(InterpreterBase):
         
         elem_type = expression_node.elem_type
 
+        if elem_type == "func":
+            new_lambda = Function(expression_node)
+            return new_lambda
+
         if elem_type == "fcall":
             return self.call_function(expression_node, variable_map)
         
@@ -1031,10 +1035,11 @@ class Interpreter(InterpreterBase):
 if __name__ == "__main__":
     program = """
 def main() {
-
-  var xi;
-  var xi;
-  
+  var f;
+  f = lambdai(xi) { 
+    return xi + 10; 
+  };
+  print(f(5));
 }
             """
     interpreter = Interpreter()
