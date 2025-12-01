@@ -1,5 +1,6 @@
 from intbase import InterpreterBase, ErrorType
 from brewparse import parse_program
+import copy
 
 NIL = object() # default value for Objects
 VOID = object() # return type of void functions
@@ -32,6 +33,9 @@ class Function:
     def __init__(self, node):
         self.node = node
 
+    def __repr__(self):
+        return self.node.dict["name"]
+
     
 
 
@@ -58,7 +62,7 @@ class Interpreter(InterpreterBase):
         self.check_interfaces_validity(self.ast)
 
         # add all functions to the first variable map level
-        self.add_functions_to_scope(self.ast, self.variable_map)
+        self.add_functions_to_scope(self.ast)
 
         # get main function
         main_node = self.get_main_from_program(self.ast)
@@ -166,10 +170,10 @@ class Interpreter(InterpreterBase):
 
 
     # add all functions to the first level of the variable map; key = function name, value = new Function instance where node = the function node                       
-    def add_functions_to_scope(self, program_node, variable_map):
+    def add_functions_to_scope(self, program_node):
         for function_node in program_node.dict["functions"]:
             new_function = Function(function_node)
-            variable_map[0][function_node.dict["name"]] = new_function
+            self.variable_map[0][function_node.dict["name"]] = new_function
 
     # given the name of a function, go through our list of functions and return its node
     def get_function_node(self, function_name, arg_values):
@@ -277,15 +281,15 @@ class Interpreter(InterpreterBase):
 
         # add new variable to the variable map at function scope, with the default initial value
         if last_letter == 'i':
-            variable_map[0][var_name] = 0
+            variable_map[1][var_name] = 0
         elif last_letter == 's':
-            variable_map[0][var_name] = ""
+            variable_map[1][var_name] = ""
         elif last_letter == 'b':
-            variable_map[0][var_name] = False
+            variable_map[1][var_name] = False
         elif last_letter == 'o':
-            variable_map[0][var_name] = NIL
+            variable_map[1][var_name] = NIL
         elif last_letter == 'f' or last_letter.isupper():
-            variable_map[0][var_name] = NIL
+            variable_map[1][var_name] = NIL
         else:
             super().error(ErrorType.TYPE_ERROR, "Variable name does not have valid type")
 
@@ -753,9 +757,12 @@ class Interpreter(InterpreterBase):
                 super().error(ErrorType.TYPE_ERROR, "Can't use void as a parameter")
             arg_values.append(arg_value)
 
-        function_node = self.get_function_node(function_name, arg_values)
+        # get the function node from the variable map
+        function_node = self.get_variable(function_name, variable_map).node
+        if (function_node == None):
+            super().error(ErrorType.NAME_ERROR, "Function does not exist")
 
-        new_variable_map = self.variable_map
+        new_variable_map = copy.copy(self.variable_map)
         new_variable_map.append({})
 
         reference_args = {}
@@ -1017,60 +1024,80 @@ class Interpreter(InterpreterBase):
 
 if __name__ == "__main__":
     program = """
-def addi(xi, yi) {
-  return xi + yi;
+def addi(ai, bi) {
+  return ai + bi;
 }
 
-def multiplyi(xi, yi) {
-  return xi * yi;
+def multiplyi(ai, bi) {
+  return ai * bi;
 }
 
-def squarei(xi) {
-  return xi * xi;
+def subtracti(ai, bi) {
+  return ai - bi;
 }
 
-def printMessagev(messages) {
-  print(messages);
+def applyOperationi(funcf, xi, yi) {
+  var resulti;
+  print("Applying operation to ");
+  print(xi);
+  print(" and ");
+  print(yi);
+  print(": ");
+  
+  resulti = funcf(xi, yi);
+  print(resulti);
+  
+  return resulti;
+}
+
+def doubleApplyi(funcf, valuei) {
+  var resulti;
+  print("Double applying function to ");
+  print(valuei);
+  print(": ");
+  
+  resulti = funcf(valuei, valuei);
+  print(resulti);
+  
+  return resulti;
 }
 
 def main() {
-  var ob1o;
-  var ob2o;
+  var addFuncf;
+  var mulFuncf;
+  var subFuncf;
   var result1i;
   var result2i;
   var result3i;
+  var result4i;
+  var result5i;
   
-  ob1o = @;
-  ob2o = @;
+  addFuncf = addi;
+  mulFuncf = multiplyi;
+  subFuncf = subtracti;
   
-  ob2o.addFuncf = addi;
-  ob2o.mulFuncf = multiplyi;
-  ob2o.squareFuncf = squarei;
-  ob2o.printFuncf = printMessagev;
+  print("=== Function Parameter Test ===");
   
-  ob1o.ob2o = ob2o;
+  result1i = applyOperationi(addFuncf, 10, 5);
+  result2i = applyOperationi(mulFuncf, 7, 3);
+  result3i = applyOperationi(subFuncf, 20, 8);
   
-  result1i = ob1o.ob2o.addFuncf(10, 5);
+  print("=== Double Apply Test ===");
+  
+  result4i = doubleApplyi(addFuncf, 6);
+  result5i = doubleApplyi(mulFuncf, 4);
+  
+  print("=== Final Results ===");
+  print("Add result: ");
   print(result1i);
-  
-  result2i = ob1o.ob2o.mulFuncf(7, 3);
+  print("Multiply result: ");
   print(result2i);
-  
-  result3i = ob1o.ob2o.squareFuncf(10);
+  print("Subtract result: ");
   print(result3i);
-  
-  ob1o.ob2o.printFuncf("Hello from nested object function!");
- 
-  result1i = ob1o.ob2o.addFuncf(20, 30);
-  print(result1i);
-  
-  result2i = ob1o.ob2o.mulFuncf(4, 8);
-  print(result2i);
-  
-  result3i = ob1o.ob2o.squareFuncf(6);
-  print(result3i);
-  
-  ob1o.ob2o.printFuncf("Another message from nested object function!");
+  print("Double add result: ");
+  print(result4i);
+  print("Double multiply result: ");
+  print(result5i);
 }
             """
     interpreter = Interpreter()
