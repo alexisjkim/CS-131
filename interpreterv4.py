@@ -46,9 +46,10 @@ class Interpreter(InterpreterBase):
         # starts on root node, which is program node
         self.ast = parse_program(program, False)
 
-        # python stack for scoping. will be a list of dictionaries, where key = variable name and value = variable value
-        # self.variable_map = []
-        # self.variable_map.append({})
+        # python stack for scoping. will be a list of dictionaries, where key = variable name and value = variable value.
+        # this one holds global variables such as function names
+        self.variable_map = []
+        self.variable_map.append({})
 
         # check that all functions have valid parameter types
         self.check_functions_validity(self.ast)
@@ -56,11 +57,14 @@ class Interpreter(InterpreterBase):
         # check that all interfaces are valid
         self.check_interfaces_validity(self.ast)
 
+        # add all functions to the first variable map level
+        self.add_functions_to_scope(self.ast, self.variable_map)
+
         # get main function
         main_node = self.get_main_from_program(self.ast)
 
         # run main function
-        self.call_function(main_node, [])
+        self.call_function(main_node, self.variable_map)
 
      # given a program node, go through its list of functions to get the main function
     def get_main_from_program(self, program_node):
@@ -160,12 +164,14 @@ class Interpreter(InterpreterBase):
                 if node1_name == node2_name:
                     super().error(ErrorType.NAME_ERROR, "cannot have two interfaces with the same name")
 
-                           
 
+    # add all functions to the first level of the variable map; key = function name, value = new Function instance where node = the function node                       
+    def add_functions_to_scope(self, program_node, variable_map):
+        for function_node in program_node.dict["functions"]:
+            new_function = Function(function_node)
+            variable_map[0][function_node.dict["name"]] = new_function
 
-
-
-    # given a program node, go through its list of functions to get a function with a certain name
+    # given the name of a function, go through our list of functions and return its node
     def get_function_node(self, function_name, arg_values):
 
         node_answer = None
@@ -177,9 +183,9 @@ class Interpreter(InterpreterBase):
 
                 parameter_match = True
 
-                # check that the type of each parameter matches the passed-in argument. if a parameter doesn't match, then set 
+                # check that the type of each parameter matches the passed-in argument
                 for i, arg_value in enumerate(arg_values):
-                    # arg_value = self.evaluate_expression(arg, variable_map) # the value of the passed-in argument
+
                     last_letter = node.dict["args"][i].dict["name"][-1]
 
                     if last_letter == 'i' and (not isinstance(arg_value, int) or isinstance(arg_value, bool)):
@@ -188,7 +194,9 @@ class Interpreter(InterpreterBase):
                         parameter_match = False
                     elif last_letter == 'b' and not isinstance(arg_value, bool):
                         parameter_match = False
-                    elif last_letter == 'o' and not isinstance(arg_value, Object):
+                    elif (last_letter == 'o' or last_letter.isupper()) and not isinstance(arg_value, Object):
+                        parameter_match = False
+                    elif last_letter == 'f' and not isinstance(arg_value, Function):
                         parameter_match = False
 
                 # all parameters match, so return this node
@@ -263,8 +271,9 @@ class Interpreter(InterpreterBase):
 
 
         # if the variable name already exists, return error
-        if self.get_variable(var_name, variable_map) != None:
-            super().error(ErrorType.NAME_ERROR, "Variable defined more than once")
+        for i in range(0, len(variable_map) - 1): # skip the last scope because that's for bvardef
+            if var_name in variable_map[i]:
+                super().error(ErrorType.NAME_ERROR, "Variable defined more than once")
 
         # add new variable to the variable map at function scope, with the default initial value
         if last_letter == 'i':
@@ -679,8 +688,10 @@ class Interpreter(InterpreterBase):
                 super().error(ErrorType.TYPE_ERROR, "Return type of function is not a str")
             elif last_letter == 'b' and not isinstance(return_value, bool):
                 super().error(ErrorType.TYPE_ERROR, "Return type of function is not a bool")
-            elif last_letter == 'o' and not isinstance(return_value, Object) and return_value is not NIL:
+            elif (last_letter == 'o' or last_letter.isupper()) and not isinstance(return_value, Object) and return_value is not NIL:
                 super().error(ErrorType.TYPE_ERROR, "Return type of function is not an object")
+            elif last_letter == 'f' and not isinstance(return_value, Function):
+                super().error(ErrorType.TYPE_ERROR, "Return type of function is not a function")
             elif last_letter == 'v' and return_value != VOID:
                 super().error(ErrorType.TYPE_ERROR, "Return type of function is not a void")
             elif function_name == "main":
@@ -730,7 +741,7 @@ class Interpreter(InterpreterBase):
 
         function_node = self.get_function_node(function_name, arg_values)
 
-        new_variable_map = []
+        new_variable_map = self.variable_map
         new_variable_map.append({})
 
         reference_args = {}
@@ -862,11 +873,19 @@ class Interpreter(InterpreterBase):
         
 
     def is_interface_instance(self, interface_name, value):
+
+        if value == NIL:
+            return False
         
         # get the interface node
         node = self.get_interface_node(interface_name)
 
-
+        # check that the value has all of the fields required by the interface
+        for field_node in node.dict["fields"]:
+            if field_node.dict["name"] not in value.dict:
+                return False
+            
+        return True
 
 
     def custom_function_print(self, print_node, variable_map):
@@ -984,12 +1003,13 @@ class Interpreter(InterpreterBase):
 
 if __name__ == "__main__":
     program = """
-interface A {
-    fooi;
-    fooi;
-}
 def main() {
-  print("hi");
+  if (true) {
+    bvar i;
+    i = 5;
+    var i;  /* This should work since different scope */
+    print(i);
+  }
 }
             """
     interpreter = Interpreter()
