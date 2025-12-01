@@ -281,15 +281,15 @@ class Interpreter(InterpreterBase):
 
         # add new variable to the variable map at function scope, with the default initial value
         if last_letter == 'i':
-            variable_map[1][var_name] = 0
+            variable_map[0][var_name] = 0
         elif last_letter == 's':
-            variable_map[1][var_name] = ""
+            variable_map[0][var_name] = ""
         elif last_letter == 'b':
-            variable_map[1][var_name] = False
+            variable_map[0][var_name] = False
         elif last_letter == 'o':
-            variable_map[1][var_name] = NIL
+            variable_map[0][var_name] = NIL
         elif last_letter == 'f' or last_letter.isupper():
-            variable_map[1][var_name] = NIL
+            variable_map[0][var_name] = NIL
         else:
             super().error(ErrorType.TYPE_ERROR, "Variable name does not have valid type")
 
@@ -304,8 +304,9 @@ class Interpreter(InterpreterBase):
             super().error(ErrorType.TYPE_ERROR, "Variable name does not end with a valid type character")
 
         # if the variable name already exists, return error
-        if self.get_variable(var_name, variable_map) != None:
-            super().error(ErrorType.NAME_ERROR, "Variable defined more than once")
+        for i in range(1, len(variable_map)): # skip first scope because that's for vardef
+            if var_name in variable_map[i]:
+                super().error(ErrorType.NAME_ERROR, "Variable defined more than once")
 
         # add new variable to the variable map at the MOST LOCAL SCOPE, with initial value of None
         if last_letter == 'i':
@@ -758,11 +759,16 @@ class Interpreter(InterpreterBase):
             arg_values.append(arg_value)
 
         # get the function node from the variable map
-        function_node = self.get_variable(function_name, variable_map).node
-        if (function_node == None):
+        function_node = self.get_variable(function_name, variable_map)
+        if function_node == None:
             super().error(ErrorType.NAME_ERROR, "Function does not exist")
+        if function_node == NIL:
+            super().error(ErrorType.FAULT_ERROR, "Cannot call a function with value NIL")
+        function_node = function_node.node
 
-        new_variable_map = copy.copy(self.variable_map)
+        new_variable_map = []
+        for scope in self.variable_map:
+            new_variable_map.append(copy.copy(scope))
         new_variable_map.append({})
 
         reference_args = {}
@@ -775,7 +781,7 @@ class Interpreter(InterpreterBase):
             arg_name = arg.dict["name"]
             arg_value = arg_values[i]
 
-            new_variable_map[-1][arg_name] = arg_value
+            new_variable_map[0][arg_name] = arg_value
 
             # if it's pass by reference, then reference_args [ name of the variable here ] = name of the variable inside the function
             if arg.dict["ref"] == True:
@@ -1024,80 +1030,11 @@ class Interpreter(InterpreterBase):
 
 if __name__ == "__main__":
     program = """
-def addi(ai, bi) {
-  return ai + bi;
-}
-
-def multiplyi(ai, bi) {
-  return ai * bi;
-}
-
-def subtracti(ai, bi) {
-  return ai - bi;
-}
-
-def applyOperationi(funcf, xi, yi) {
-  var resulti;
-  print("Applying operation to ");
-  print(xi);
-  print(" and ");
-  print(yi);
-  print(": ");
-  
-  resulti = funcf(xi, yi);
-  print(resulti);
-  
-  return resulti;
-}
-
-def doubleApplyi(funcf, valuei) {
-  var resulti;
-  print("Double applying function to ");
-  print(valuei);
-  print(": ");
-  
-  resulti = funcf(valuei, valuei);
-  print(resulti);
-  
-  return resulti;
-}
-
 def main() {
-  var addFuncf;
-  var mulFuncf;
-  var subFuncf;
-  var result1i;
-  var result2i;
-  var result3i;
-  var result4i;
-  var result5i;
+
+  var xi;
+  var xi;
   
-  addFuncf = addi;
-  mulFuncf = multiplyi;
-  subFuncf = subtracti;
-  
-  print("=== Function Parameter Test ===");
-  
-  result1i = applyOperationi(addFuncf, 10, 5);
-  result2i = applyOperationi(mulFuncf, 7, 3);
-  result3i = applyOperationi(subFuncf, 20, 8);
-  
-  print("=== Double Apply Test ===");
-  
-  result4i = doubleApplyi(addFuncf, 6);
-  result5i = doubleApplyi(mulFuncf, 4);
-  
-  print("=== Final Results ===");
-  print("Add result: ");
-  print(result1i);
-  print("Multiply result: ");
-  print(result2i);
-  print("Subtract result: ");
-  print(result3i);
-  print("Double add result: ");
-  print(result4i);
-  print("Double multiply result: ");
-  print(result5i);
 }
             """
     interpreter = Interpreter()
