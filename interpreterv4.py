@@ -661,8 +661,8 @@ class Interpreter(InterpreterBase):
                 super().error(ErrorType.NAME_ERROR, "Object path doesn't exist")
 
             return current_object.dict[split_name[-1]]
+        
 
-    
 
     def run_function(self, function_node, variable_map):
 
@@ -715,6 +715,7 @@ class Interpreter(InterpreterBase):
         
             
         return return_value
+
 
     # given a function node, call a function, and return its value. if the function has no return type, then return None.
     def call_function(self, expression_node, variable_map):
@@ -770,6 +771,13 @@ class Interpreter(InterpreterBase):
                 if function_name in scope:
                     function_node = scope[function_name]
                     
+        if function_node == NIL:
+            super().error(ErrorType.FAULT_ERROR, "Cannot call a function with value NIL")
+        if function_node == None:
+            super().error(ErrorType.NAME_ERROR, "Function does not exist")
+
+        if len(function_node.node.dict["args"]) != len(expression_node.dict["args"]):
+            super().error(ErrorType.TYPE_ERROR, "Function arguments do not match parameters")
             
         function_name = function_node.node.dict["name"]
 
@@ -779,13 +787,11 @@ class Interpreter(InterpreterBase):
         if function_name == "lambdav" or function_name == "lambdai" or function_name == "lambdas" or function_name == "lambdab" or function_name == "lambdaf" or function_name == "lambdao":
             new_variable_map = function_node.variable_map
         
-        # if it's not a lambda, then the scope i
+        # if it's not a lambda, then the scope is just the globals
         else:
             for scope in self.variable_map:
                 new_variable_map.append(copy.copy(scope))
             new_variable_map.append({})
-
-        # print("new variable map: ", new_variable_map)
 
         if selfo != None:
             new_variable_map[0]["selfo"] = selfo
@@ -797,15 +803,6 @@ class Interpreter(InterpreterBase):
                 super().error(ErrorType.TYPE_ERROR, "Can't use void as a parameter")
             arg_values.append(arg_value)
 
-        # get the function node from the variable map
-        # function_node = self.get_variable(function_name, variable_map)
-        # if function_node == None:
-        #     super().error(ErrorType.NAME_ERROR, "Function does not exist")
-        # if function_node == NIL:
-        #     super().error(ErrorType.FAULT_ERROR, "Cannot call a function with value NIL")
-        # function_node = function_node.node
-
-        
 
         reference_args = {}
 
