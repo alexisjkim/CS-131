@@ -32,11 +32,12 @@ class Interface:
 class Function:
     def __init__(self, node):
         self.node = node
+        self.variable_map = [] # used for lambdas, where you keep track of the scope at the time
 
     def __repr__(self):
         return self.node.dict["name"]
 
-    
+
 
 
 class Interpreter(InterpreterBase):
@@ -473,6 +474,10 @@ class Interpreter(InterpreterBase):
 
         if elem_type == "func":
             new_lambda = Function(expression_node)
+
+            for scope in variable_map:
+                new_lambda.variable_map.append(copy.copy(scope))
+
             return new_lambda
 
         if elem_type == "fcall":
@@ -739,6 +744,11 @@ class Interpreter(InterpreterBase):
         
         '''
 
+        selfo = None
+        function_node = None
+        is_lambda = False
+
+
         # first, check if it's a function that's inside an object, and if so, change function name to the appropriate function
         split_name = function_name.split(".")
         if len(split_name) != 1:
@@ -751,9 +761,34 @@ class Interpreter(InterpreterBase):
             if split_name[-1] not in current_object.dict:
                 super().error(ErrorType.NAME_ERROR, "Object path doesn't exist")
 
-            function_name = current_object.dict[split_name[-1]].node.dict["name"]
+            selfo = current_object
 
+            function_node = current_object.dict[split_name[-1]]
 
+        else:
+            for scope in reversed(variable_map):
+                if function_name in scope:
+                    function_node = scope[function_name]
+                    
+            
+        function_name = function_node.node.dict["name"]
+
+        new_variable_map = []
+
+        # if it's a lambda, then the lambda's scope comes from the function variable map we stored at the time of lambda's creation
+        if function_name == "lambdav" or function_name == "lambdai" or function_name == "lambdas" or function_name == "lambdab" or function_name == "lambdaf" or function_name == "lambdao":
+            new_variable_map = function_node.variable_map
+        
+        # if it's not a lambda, then the scope i
+        else:
+            for scope in self.variable_map:
+                new_variable_map.append(copy.copy(scope))
+            new_variable_map.append({})
+
+        # print("new variable map: ", new_variable_map)
+
+        if selfo != None:
+            new_variable_map[0]["selfo"] = selfo
 
         arg_values = []
         for arg in expression_node.dict["args"]:
@@ -763,17 +798,14 @@ class Interpreter(InterpreterBase):
             arg_values.append(arg_value)
 
         # get the function node from the variable map
-        function_node = self.get_variable(function_name, variable_map)
-        if function_node == None:
-            super().error(ErrorType.NAME_ERROR, "Function does not exist")
-        if function_node == NIL:
-            super().error(ErrorType.FAULT_ERROR, "Cannot call a function with value NIL")
-        function_node = function_node.node
+        # function_node = self.get_variable(function_name, variable_map)
+        # if function_node == None:
+        #     super().error(ErrorType.NAME_ERROR, "Function does not exist")
+        # if function_node == NIL:
+        #     super().error(ErrorType.FAULT_ERROR, "Cannot call a function with value NIL")
+        # function_node = function_node.node
 
-        new_variable_map = []
-        for scope in self.variable_map:
-            new_variable_map.append(copy.copy(scope))
-        new_variable_map.append({})
+        
 
         reference_args = {}
 
@@ -781,7 +813,7 @@ class Interpreter(InterpreterBase):
     
 
         # put the arguments into the function level scope; key is the formal parameter name, value is the passed in value
-        for i, arg in enumerate(function_node.dict["args"]):
+        for i, arg in enumerate(function_node.node.dict["args"]):
             arg_name = arg.dict["name"]
             arg_value = arg_values[i]
 
@@ -793,7 +825,7 @@ class Interpreter(InterpreterBase):
 
 
         # call the function with our new variable map
-        return_value = self.run_function(function_node, new_variable_map)
+        return_value = self.run_function(function_node.node, new_variable_map)
 
         # load any pass by reference parameters back into their variables
         for key, value in reference_args.items():
@@ -812,6 +844,89 @@ class Interpreter(InterpreterBase):
                 current_object.dict[split_name[-1]] = new_value
 
         return return_value
+    
+
+
+    def call_lambda(self, expression_node, variable_map):
+
+        function_name = expression_node.dict["name"]
+
+        # first, check if it's a function that's inside an object, and if so, change function name to the appropriate function
+        split_name = function_name.split(".")
+        selfo = None
+
+        function_node = None
+
+        if len(split_name) != 1:
+            
+            current_object = self.get_object(split_name[0:-1], variable_map)
+
+            if (current_object == NIL) or (current_object.dict == NIL):
+                super().error(ErrorType.FAULT_ERROR, "Faulty reference of nil object")
+
+            if split_name[-1] not in current_object.dict:
+                super().error(ErrorType.NAME_ERROR, "Object path doesn't exist")
+
+            selfo = current_object
+
+            function_node = current_object.dict[split_name[-1]]
+
+        else:
+
+            # get the function node from the variable map
+            function_node = self.get_variable(function_name, variable_map)
+        
+
+        # get lambda scope from the lambda's closure
+        new_variable_map = function_node.variable_map
+
+        print("function node variable map: ", function_node.variable_map)
+
+        if selfo != None:
+            new_variable_map[0]["selfo"] = selfo
+
+
+        arg_values = []
+        for arg in expression_node.dict["args"]:
+            arg_value = self.evaluate_expression(arg, variable_map)
+            if (arg_value is VOID):
+                super().error(ErrorType.TYPE_ERROR, "Can't use void as a parameter")
+            arg_values.append(arg_value)
+
+        reference_args = {}    
+
+        # put the arguments into the function level scope; key is the formal parameter name, value is the passed in value
+        for i, arg in enumerate(function_node.node.dict["args"]):
+            arg_name = arg.dict["name"]
+            arg_value = arg_values[i]
+
+            new_variable_map[0][arg_name] = arg_value
+
+            # if it's pass by reference, then reference_args [ name of the variable here ] = name of the variable inside the function
+            if arg.dict["ref"] == True:
+                reference_args[expression_node.dict["args"][i].dict["name"]] = arg_name
+
+        # call the function with our new variable map
+        return_value = self.run_function(function_node.node, new_variable_map)
+
+        # load any pass by reference parameters back into their variables
+        for key, value in reference_args.items():
+            new_value = self.get_variable(value, new_variable_map)
+            
+            split_name = key.split(".")
+
+            
+            if len(split_name) == 1:
+                set_variable_result = self.set_variable(key, new_value, variable_map)
+                if set_variable_result != True:
+                    super().error(ErrorType.NAME_ERROR, "Can't find a variable with this name")
+
+            else:
+                current_object = self.get_object(split_name[0:-1], variable_map)
+                current_object.dict[split_name[-1]] = new_value
+
+        return return_value
+        
 
         
     
@@ -1035,11 +1150,17 @@ class Interpreter(InterpreterBase):
 if __name__ == "__main__":
     program = """
 def main() {
-  var f;
-  f = lambdai(xi) { 
-    return xi + 10; 
+  var xi;
+  xi = 10;
+  
+  var mylambf;
+  mylambf = lambdai() { 
+    return xi; /* xi is captured here */
   };
-  print(f(5));
+  
+  xi = 20;
+  
+  print(mylambf());
 }
             """
     interpreter = Interpreter()
