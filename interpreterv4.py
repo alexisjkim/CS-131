@@ -310,6 +310,9 @@ class Interpreter(InterpreterBase):
             if var_name in variable_map[i]:
                 super().error(ErrorType.NAME_ERROR, "Variable defined more than once")
 
+        if len(variable_map) == 1 and var_name in variable_map[0]:
+            super().error(ErrorType.NAME_ERROR, "Variable defined more than once")
+
         # add new variable to the variable map at function scope, with the default initial value
         if last_letter == 'i':
             variable_map[0][var_name] = 0
@@ -335,9 +338,9 @@ class Interpreter(InterpreterBase):
             super().error(ErrorType.TYPE_ERROR, "Variable name does not end with a valid type character")
 
         # if the variable name already exists, return error
-        for i in range(1, len(variable_map)): # skip first scope because that's for vardef
-            if var_name in variable_map[i]:
-                super().error(ErrorType.NAME_ERROR, "Variable defined more than once")
+        # for i in range(1, len(variable_map)): # skip first scope because that's for vardef
+        if var_name in variable_map[-1]:
+            super().error(ErrorType.NAME_ERROR, "Variable defined more than once")
 
         # add new variable to the variable map at the MOST LOCAL SCOPE, with initial value of None
         if last_letter == 'i':
@@ -819,7 +822,7 @@ class Interpreter(InterpreterBase):
         else:
             for scope in self.variable_map:
                 new_variable_map.append(copy.copy(scope))
-            new_variable_map.append({})
+            # new_variable_map.append({})
 
         if selfo != None:
             new_variable_map[0]["selfo"] = selfo
@@ -910,7 +913,7 @@ class Interpreter(InterpreterBase):
         # get lambda scope from the lambda's closure
         new_variable_map = function_node.variable_map
 
-        print("function node variable map: ", function_node.variable_map)
+        # print("function node variable map: ", function_node.variable_map)
 
         if selfo != None:
             new_variable_map[0]["selfo"] = selfo
@@ -1224,15 +1227,14 @@ class Interpreter(InterpreterBase):
 
 if __name__ == "__main__":
     program = """
-interface A {
-  bari;
-}
-interface A {
-  bari;
-}
-
 def main() {
-  print("hi");
+    var ff;
+    ff = lambdav(xi) { 
+        bvar xi;
+        xi = 5;
+        print(xi);
+    };
+    ff(105);
 }
             """
     interpreter = Interpreter()
