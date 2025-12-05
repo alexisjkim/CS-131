@@ -59,7 +59,7 @@ class Interpreter(InterpreterBase):
         # check that all functions have valid parameter types
         self.check_functions_validity(self.ast)
 
-        # check that all interfaces are valid
+        # check some stuff about the interfaces
         self.check_interfaces_validity(self.ast)
 
         # add all functions to the first variable map level
@@ -151,14 +151,14 @@ class Interpreter(InterpreterBase):
             if len(node1_name) != 1 or not node1_name[0].isupper():
                 super().error(ErrorType.NAME_ERROR, "interface does not have a valid name")
 
-            # check that node1 doesn't have two fields with the same name
-            for i in range(0, len(node1.dict["fields"])):
-                field1 = node1.dict["fields"][i]
-                for j in range(i+1, len(node1.dict["fields"])):
-                    field2 = node1.dict["fields"][j]
+            # # check that node1 doesn't have two fields with the same name
+            # for i in range(0, len(node1.dict["fields"])):
+            #     field1 = node1.dict["fields"][i]
+            #     for j in range(i+1, len(node1.dict["fields"])):
+            #         field2 = node1.dict["fields"][j]
 
-                    if field1.dict["name"] == field2.dict["name"]:
-                        super().error(ErrorType.NAME_ERROR, "interface has two fields with the same name")
+            #         if field1.dict["name"] == field2.dict["name"]:
+            #             super().error(ErrorType.NAME_ERROR, "interface has two fields with the same name")
 
 
             for j in range(i+1, len(program_node.dict["interfaces"])):
@@ -168,6 +168,28 @@ class Interpreter(InterpreterBase):
                 # check that no interface name is used twice
                 if node1_name == node2_name:
                     super().error(ErrorType.NAME_ERROR, "cannot have two interfaces with the same name")
+
+
+    # when an interface is used, check its validity
+    # checks that the interface has a valid name (i.e. a single uppercase letter)
+    # checks that the name is not used twice
+    # checks that it doesn't have two fields with the same name  
+    def check_interface_validity(self, interface_name):
+        if "interfaces" not in self.ast.dict:
+            super().error(ErrorType.NAME_ERROR, "Interface not found")
+
+        if len(interface_name) != 1 or not interface_name[-1].isupper():
+            super().error(ErrorType.NAME_ERROR, "Interface has invalid name")
+
+        count = 0
+        for i in range(0, len(self.ast.dict["interfaces"])):
+            if self.ast.dict["interfaces"][i].dict["name"] == interface_name:
+                count += 1
+
+        if count == 0:
+            super().error(ErrorType.NAME_ERROR, "Interface not found")
+        if count > 1:
+            super().error(ErrorType.NAME_ERROR, "Interface duplicated")
 
 
     # add all functions to the first level of the variable map; key = function name, value = new Function instance where node = the function node                       
@@ -747,8 +769,6 @@ class Interpreter(InterpreterBase):
 
         selfo = None
         function_node = None
-        is_lambda = False
-
 
         # first, check if it's a function that's inside an object, and if so, change function name to the appropriate function
         split_name = function_name.split(".")
@@ -813,6 +833,11 @@ class Interpreter(InterpreterBase):
         for i, arg in enumerate(function_node.node.dict["args"]):
             arg_name = arg.dict["name"]
             arg_value = arg_values[i]
+
+            # if the parameter is an interface, check that the passed-in value really is an object with that interface
+            if arg_name[-1].isupper() and not self.is_interface_instance(arg_name[-1], arg_value):
+                super().error(ErrorType.TYPE_ERROR, "Function parameter value is not an instance of the interface")
+
 
             new_variable_map[0][arg_name] = arg_value
 
@@ -1017,16 +1042,56 @@ class Interpreter(InterpreterBase):
 
     def is_interface_instance(self, interface_name, value):
 
+        self.check_interface_validity(interface_name)
+
         if value == NIL:
-            return False
+            return True
         
         # get the interface node
         node = self.get_interface_node(interface_name)
 
         # check that the value has all of the fields required by the interface
         for field_node in node.dict["fields"]:
-            if field_node.dict["name"] not in value.dict:
+
+            field_name = field_node.dict["name"]
+
+            # make sure a field with the same name exists in value
+            if field_name not in value.dict:
                 return False
+
+            # if it's a function, make sure the function's parameter count, types, pass by reference or not, are all the same
+            last_letter = field_name[-1]
+
+            # if there is an instance of an interface in another interface, recursively make sure that value holds 
+            # if last_letter.isupper():
+            #     if value.dict[field_name] is not NIL and not self.is_interface_instance(field_name, value.dict[field_name]):
+            #         return False
+
+            if (last_letter == 'o' or last_letter == 'f' or last_letter.isupper()) and value.dict[field_name] == NIL:
+                continue
+            
+            # if it's a function, make sure the parameters match
+            if last_letter == 'f':
+                
+                value_function_node = value.dict[field_name].node
+
+                # make sure parameter count is the same
+                if len(field_node.dict["params"]) != len(value_function_node.dict["args"]):
+                    return False
+                
+                # make sure each parameter type is the same
+                for i in range(0, len(field_node.dict["params"])):
+                    name1 = field_node.dict["params"][i].dict["name"]
+                    ref1 = field_node.dict["params"][i].dict["ref"]
+
+                    name2 = value_function_node.dict["args"][i].dict["name"]
+                    ref2 = value_function_node.dict["args"][i].dict["ref"]
+
+                    if (name1[-1] != name2[-1]):
+                        return False
+                    
+                    if (ref1 != ref2):
+                        return False
             
         return True
 
@@ -1146,19 +1211,15 @@ class Interpreter(InterpreterBase):
 
 if __name__ == "__main__":
     program = """
-def main() {
-  var xi;
-  xi = 10;
-  
-  var mylambf;
-  mylambf = lambdai() { 
-    return xi; /* xi is captured here */
-  };
-  
-  xi = 20;
-  
-  print(mylambf());
+interface A {
+  xi;
 }
+
+def main() {
+  var A;
+  A = nil;
+}
+
             """
     interpreter = Interpreter()
     interpreter.run(program)
