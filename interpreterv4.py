@@ -153,17 +153,17 @@ class Interpreter(InterpreterBase):
 
 
             # check that all of node1's fields are valid types
-            for i in range(0, len(node1.dict["fields"])):
-                field1 = node1.dict["fields"][i]
+            for j in range(0, len(node1.dict["fields"])):
+                field1 = node1.dict["fields"][j]
                 last_letter = field1.dict["name"][-1]
                 if last_letter != 'i' and last_letter != 's' and last_letter != 'b' and last_letter != 'f' and last_letter != 'o' and not last_letter.isupper(): 
                     super().error(ErrorType.TYPE_ERROR, "interface field does not have a valid type")
 
             # check that node1 doesn't have two fields with the same name
-            for i in range(0, len(node1.dict["fields"])):
-                field1 = node1.dict["fields"][i]
-                for j in range(i+1, len(node1.dict["fields"])):
-                    field2 = node1.dict["fields"][j]
+            for j in range(0, len(node1.dict["fields"])):
+                field1 = node1.dict["fields"][j]
+                for k in range(j+1, len(node1.dict["fields"])):
+                    field2 = node1.dict["fields"][k]
 
                     if field1.dict["name"] == field2.dict["name"]:
                         super().error(ErrorType.NAME_ERROR, "interface has two fields with the same name")
@@ -1227,14 +1227,30 @@ class Interpreter(InterpreterBase):
 
 if __name__ == "__main__":
     program = """
+interface A {
+  xi;
+}
+
+interface B {
+  foof(A);
+}
+
+def foov(A) {
+  print(A.xi);
+}
+
 def main() {
-    var ff;
-    ff = lambdav(xi) { 
-        bvar xi;
-        xi = 5;
-        print(xi);
-    };
-    ff(105);
+  var o;
+  o = @;
+  
+  var myB;
+  
+  var oo;
+  o.foof = foov;
+  
+  myB = oo;
+  print("hi");
+  myB.foof(o);
 }
             """
     interpreter = Interpreter()
