@@ -156,7 +156,7 @@ class Interpreter(InterpreterBase):
             for i in range(0, len(node1.dict["fields"])):
                 field1 = node1.dict["fields"][i]
                 last_letter = field1.dict["name"][-1]
-                if last_letter != 'i' and last_letter != 's' and last_letter != 'b' and last_letter != 'f' and last_letter != 'o' and last_letter != 'v' and not last_letter.isupper(): 
+                if last_letter != 'i' and last_letter != 's' and last_letter != 'b' and last_letter != 'f' and last_letter != 'o' and not last_letter.isupper(): 
                     super().error(ErrorType.TYPE_ERROR, "interface field does not have a valid type")
 
             # check that node1 doesn't have two fields with the same name
